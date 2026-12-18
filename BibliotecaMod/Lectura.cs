@@ -27,7 +27,7 @@ namespace BibliotecaMod
         private static int AltoLinea { get { return Mathf.RoundToInt(TamLetra * 1.38f); } }
         private static int LineasPorPagina { get { return (PagAlto - MargenArriba - MargenAbajo) / AltoLinea; } }
 
-        public static int Pliegos(DatosLibro d) { return d.Paginas == null ? 0 : (d.Paginas.Count + 1) / 2; }
+        public static int Pliegos(DatosLibro d) { return d.Diario ? Cuaderno.Paginas / 2 : d.Paginas == null ? 0 : (d.Paginas.Count + 1) / 2; }
 
         private static RenderTexture NuevaPagina()
         {
@@ -84,11 +84,12 @@ namespace BibliotecaMod
             {
                 string bl = bloques[b].Trim().Replace("\n", " ");
                 if (bl.Length == 0) continue;
+                if (bl == "[logbook]") { d.CuadernoExportado = true; continue; }
                 if (bl.StartsWith("[img:") && bl.EndsWith("]"))
                 {
                     // imagen: una pagina para ella sola (solo en los libros propios, si la opcion esta puesta, y si es png o jpg)
                     string img = bl.Substring(5, bl.Length - 6).Trim(), ext = System.IO.Path.GetExtension(img).ToLowerInvariant();
-                    if (d.Archivo != null && VerImagenes != null && VerImagenes.Value && (ext == ".png" || ext == ".jpg" || ext == ".jpeg"))
+                    if (d.Archivo != null && (d.CuadernoExportado || VerImagenes != null && VerImagenes.Value) && (ext == ".png" || ext == ".jpg" || ext == ".jpeg"))
                     { nueva(); pag.Add(new Linea(img, 5)); nueva(); }
                     continue;
                 }
@@ -136,12 +137,13 @@ namespace BibliotecaMod
         }
 
         // Imprime las dos paginas que se ven. Se llama desde OnGUI (en el repintado), solo cuando cambian.
-        private static void ImprimirPaginas()
+        private void ImprimirPaginas()
         {
             LibroItem l = Leyendo;
             DatosLibro d = l != null ? l.Datos : null;
             if (d == null) { PaginasSucias = false; return; }
             PrepararLetra();
+            if (d.Diario) { ImprimirDiario(l); return; }
             if (d.Paginas == null)
             {
                 Maquetar(d);
@@ -160,9 +162,9 @@ namespace BibliotecaMod
             SoltarImagenes(d, pliego);
             Pagina(PagIzq, d, pliego * 2);
             Pagina(PagDer, d, pliego * 2 + 1);
+            RenderTexture.active = antes;   // primero la pantalla y luego la escala (al reves, la interfaz queda estirada un momento)
             GUI.matrix = mAntes;
             GUI.color = cAntes;
-            RenderTexture.active = antes;
             l.PonerPaginas();
             PaginasSucias = false;
         }
@@ -213,6 +215,7 @@ namespace BibliotecaMod
             if (lineas.Length > 0 && lineas[0].Tipo == 5)
             {
                 Texture2D img = Imagen(d, lineas[0].T);
+                if (d.CuadernoExportado) { if (img != null) GUI.DrawTexture(new Rect(0, 0, PagAncho, PagAlto), img, ScaleMode.StretchToFill); return; }   // la hoja entera, con su numero
                 if (img != null) GUI.DrawTexture(new Rect(MargenX, MargenArriba, PagAncho - 2 * MargenX, PagAlto - MargenArriba - MargenAbajo), img, ScaleMode.ScaleToFit);
                 if (n > 0) GUI.Label(new Rect(0, PagAlto - MargenAbajo + 40, PagAncho, AltoLinea), n.ToString(), estNumero);
                 return;

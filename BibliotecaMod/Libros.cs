@@ -17,8 +17,11 @@ namespace BibliotecaMod
             public string Clave, Nombre, Autor;
             public string Archivo;      // libro propio: el .txt del jugador (null = uno de los nuestros)
             public bool EnBlanco;       // el libro en blanco (se convierte en el libro que elijas)
+            public bool Diario;         // el cuaderno para escribir y dibujar (Diario.cs)
+            public bool CuadernoExportado;   // un libro propio que es un cuaderno exportado (.epub con la marca): hojas enteras, sin margenes
+            public Vector3[] EsquinasHoja;   // donde estan las dos hojas en el libro abierto
             public int Indice, Precio;
-            public float Grosor;
+            public float Grosor, Escala = 1f;   // Escala: cuanto mas grande que los demas (el cuaderno)
             public GameObject Prefab;
             public Mesh Cerrado, Abierto;
             public Material Cuero, Papel;
@@ -34,7 +37,8 @@ namespace BibliotecaMod
 
         private static readonly RectInt TFrente = new RectInt(0, 0, 384, 576), TDetras = new RectInt(384, 0, 384, 576),
             TLomo = new RectInt(768, 0, 128, 576), TCanto = new RectInt(896, 0, 128, 576), TArriba = new RectInt(0, 576, 384, 128),
-            TCuero = new RectInt(384, 576, 128, 128), TPapel = new RectInt(512, 576, 256, 384), TGuarda = new RectInt(768, 576, 256, 384);
+            TCuero = new RectInt(384, 576, 128, 128), TPapel = new RectInt(512, 576, 256, 384), TGuarda = new RectInt(768, 576, 256, 384),
+            TLaton = new RectInt(0, 704, 128, 128);   // solo en el cuaderno
 
         private void PrepararLibros()
         {
@@ -57,15 +61,16 @@ namespace BibliotecaMod
             NuevoLibro("art_of_war", "The Art of War", 24805, 35, 0.028f);
             NuevoLibro("blank", "Blank book", 24806, 20, 0.030f);
             Libros[Libros.Count - 1].EnBlanco = true;
+            PrepararDiario();
             try { System.IO.Directory.CreateDirectory(CarpetaPropios); } catch { }   // que el jugador encuentre la carpeta
 #if DEBUG
-            LibroAbierto.SettingChanged += (o, e) => { foreach (DatosLibro d in Libros) d.Abierto = MallaAbierta(d.Grosor); };
+            LibroAbierto.SettingChanged += (o, e) => { foreach (DatosLibro d in Libros) { d.Abierto = MallaAbierta(d.Grosor, d.Escala); d.EsquinasHoja = null; } };
 #endif
         }
 
-        private void NuevoLibro(string clave, string nombre, int indice, int precio, float grosor)
+        private void NuevoLibro(string clave, string nombre, int indice, int precio, float grosor, float escala = 1f)
         {
-            DatosLibro d = new DatosLibro { Clave = clave, Nombre = nombre, Indice = indice, Precio = precio, Grosor = grosor };
+            DatosLibro d = new DatosLibro { Clave = clave, Nombre = nombre, Indice = indice, Precio = precio, Grosor = grosor, Escala = escala };
             Texture2D tex = null;
             byte[] img = Recurso("libro_" + clave + ".jpg");
             if (img != null)
@@ -80,8 +85,8 @@ namespace BibliotecaMod
             d.Papel = MaterialLibro(tex);
             d.Papel.mainTextureScale = new Vector2(TPapel.width / 1024f, TPapel.height / 1024f);
             d.Papel.mainTextureOffset = new Vector2(TPapel.x / 1024f, 1f - (TPapel.y + TPapel.height) / 1024f);
-            d.Cerrado = MallaCerrada(grosor);
-            d.Abierto = MallaAbierta(grosor);
+            d.Cerrado = MallaCerrada(grosor, escala);
+            d.Abierto = MallaAbierta(grosor, escala);
 
             GameObject go = new GameObject(nombre);
             go.transform.SetParent(almacenLibros.transform, false);
@@ -92,6 +97,7 @@ namespace BibliotecaMod
             col.size = d.Cerrado.bounds.size;
             LibroItem li = go.AddComponent<LibroItem>();
             Preparar(li, nombre, precio, 0.3f + grosor * 12f, LibroManoDist.Value, LibroManoAlto.Value, indice);
+            li.inventoryScale = 1f / escala;   // en el inventario, como los demas
             li.big = false;             // cabe en el inventario y se lleva en la mano, como los pergaminos
             li.furniturePlaceHeight = 0.005f;
             li.libro = Libros.Count;
@@ -187,9 +193,9 @@ namespace BibliotecaMod
         }
 
         // Cerrado, de pie: ancho en X, alto en Y, grosor en Z. La tapa mira a -Z (hacia ti al cogerlo) y el lomo a la izquierda (-X)
-        private static Mesh MallaCerrada(float T)
+        private static Mesh MallaCerrada(float T, float escala)
         {
-            float W = AnchoLibro, H = AltoLibro;
+            float W = AnchoLibro * escala, H = AltoLibro * escala, Tapa = Plugin.Tapa * escala, Saliente = Plugin.Saliente * escala;
             Malla k = new Malla();
             RectInt? c = TCuero, g = TGuarda;
             // lomo (toda la altura y todo el grosor)
@@ -200,14 +206,24 @@ namespace BibliotecaMod
             // las hojas (solo se ven los cantos)
             k.Caja(-W / 2f + Tapa, W / 2f - Saliente, -H / 2f + Saliente, H / 2f - Saliente, -T / 2f + Tapa, T / 2f - Tapa,
                 new RectInt?[] { null, null, null, TCanto, TArriba, TArriba });
+            if (escala > 1f)
+            {
+                // El cuaderno: dos cierres de laton en el lado de abrir y cuatro nervios en el lomo
+                RectInt? m = TLaton;
+                RectInt?[] todo = { m, m, m, m, m, m };
+                foreach (float y in new[] { -0.24f * H, 0.24f * H })
+                    k.Caja(W / 2f - 0.030f, W / 2f + 0.004f, y - 0.013f, y + 0.013f, -T / 2f - 0.0025f, T / 2f + 0.0025f, todo);
+                foreach (float y in new[] { -0.43f * H, 0.43f * H })
+                    k.Caja(-W / 2f - 0.0035f, -W / 2f + 0.006f, y - 0.006f, y + 0.006f, -T / 2f - 0.002f, T / 2f + 0.002f, todo);
+            }
             return k.Hacer("libro cerrado");
         }
 
         // Abierto, para leer: las paginas miran a -Z (hacia ti), el lomo en el centro (X = 0) y cada mitad un poco
         // doblada hacia ti. Las paginas son las partes 1 (izquierda) y 2 (derecha), con su propio material.
-        private static Mesh MallaAbierta(float T)
+        private static Mesh MallaAbierta(float T, float escala)
         {
-            float W = AnchoLibro, H = AltoLibro, hojas = Mathf.Max(0.002f, (T - 2f * Tapa) / 2f);
+            float W = AnchoLibro * escala, H = AltoLibro * escala, Tapa = Plugin.Tapa * escala, Saliente = Plugin.Saliente * escala, hojas = Mathf.Max(0.002f, (T - 2f * Tapa) / 2f);
             float giro = LibroAbierto != null ? LibroAbierto.Value : 14f;
             Malla k = new Malla();
             RectInt? c = TCuero, g = TGuarda;
@@ -262,6 +278,15 @@ namespace BibliotecaMod
         public RenderTexture Tapa;   // su tapa con el titulo impreso
         private SaveablePrefab sp;
         public int Id { get { if (sp == null) sp = GetComponent<SaveablePrefab>(); return sp != null ? sp.instanceId : 0; } }
+        // ---- Cuaderno: lo escrito y dibujado en este ejemplar ----
+        private Cuaderno hojas;
+        public bool EsDiario { get { Plugin.DatosLibro b = Base; return b != null && b.Diario; } }
+        public Cuaderno Hojas { get { if (hojas == null) hojas = new Cuaderno(Id); return hojas; } }
+        public new void OnDestroy()
+        {
+            base.OnDestroy();
+            if (hojas != null) { hojas.Guardar(); hojas.SoltarMenos(-1); }
+        }
         public bool SinElegir { get { Plugin.DatosLibro b = Base; return b != null && b.EnBlanco && propio == null; } }
 
         public void Elegir(string archivo, bool guardar)
@@ -290,6 +315,7 @@ namespace BibliotecaMod
             if (caja != null) caja.enabled = !si;   // abierto y pegado a la cara, el puntero del juego no debe chocar con el (daba errores en el log)
             if (si) { heldRotationOffset = 0f; Plugin.Leyendo = this; Plugin.PaginasSucias = true; }
             else if (Plugin.Leyendo == this) Plugin.Leyendo = null;
+            if (!si && hojas != null) { hojas.Guardar(); hojas.SoltarMenos(-1); }   // cuaderno cerrado: todo guardado y fuera de la memoria
             if (UISoundPlayer.instance != null) { if (si) UISoundPlayer.instance.PlayOpenSound(); else UISoundPlayer.instance.PlayCloseSound(); }
         }
 
@@ -317,6 +343,7 @@ namespace BibliotecaMod
         private float proximaHoja;
         public override void OnScroll(float input)
         {
+            if (Plugin.TecladoNuestro || Plugin.SoloMirar) return;   // escribiendo en el cuaderno
             if (!abierto) { base.OnScroll(input); return; }
             if (input == 0f) return;
             if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))   // acercar o alejar el libro
@@ -357,6 +384,8 @@ namespace BibliotecaMod
             if (Tapa != null && !Tapa.IsCreated() && !Plugin.TapasPendientes.Contains(this)) Plugin.TapasPendientes.Add(this);   // la tarjeta grafica la borro: reimprimir
             // Abierto se acerca a la cara para poder leerlo (poco a poco, como cuando bebes de una botella); cerrado vuelve a su sitio
             float dist = abierto ? Plugin.DistLectura.Value : Plugin.LibroManoDist.Value, alto = abierto ? Plugin.LeerAlto.Value : Plugin.LibroManoAlto.Value;
+            if (Datos != null) dist *= Datos.Escala;   // el cuaderno es mas grande: un poco mas lejos
+            if (abierto && EsDiario && Plugin.TecladoNuestro) { dist = Plugin.DistEscribir(Datos.Escala); alto = 0.008f * Datos.Escala; }
             if (held == null) { holdDistance = dist; holdHeight = alto; return; }
             holdDistance = Mathf.Lerp(holdDistance, dist, Time.deltaTime * 8f);
             holdHeight = Mathf.Lerp(holdHeight, alto, Time.deltaTime * 8f);

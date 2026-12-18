@@ -91,7 +91,12 @@
     <Compile Include="Lectura.cs" />
     <Compile Include="Propios.cs" />
     <Compile Include="Epub.cs" />
+    <Compile Include="EpubSalida.cs" />
     <Compile Include="Estanterias.cs" />
+    <Compile Include="Diario.cs" />
+    <Compile Include="Maqueta.cs" />
+    <Compile Include="Desgaste.cs" />
+    <Compile Include="Lapiz.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -100,6 +105,12 @@
     <EmbeddedResource Include="Recursos\libro_sindbad.jpg" />
     <EmbeddedResource Include="Recursos\libro_art_of_war.jpg" />
     <EmbeddedResource Include="Recursos\libro_blank.jpg" />
+    <EmbeddedResource Include="Recursos\libro_logbook.jpg" />
+    <EmbeddedResource Include="Recursos\letra_diario.png" />
+    <EmbeddedResource Include="Recursos\letra_diario.txt" />
+    <EmbeddedResource Include="Recursos\letra_grande.png" />
+    <EmbeddedResource Include="Recursos\letra_grande.txt" />
+    <EmbeddedResource Include="Recursos\marcas.png" />
     <EmbeddedResource Include="Recursos\treasure_island.txt" />
     <EmbeddedResource Include="Recursos\forty_thieves.txt" />
     <EmbeddedResource Include="Recursos\sindbad.txt" />

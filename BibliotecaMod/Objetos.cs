@@ -56,15 +56,18 @@ namespace BibliotecaMod
             // Libros tumbados en la mesa (tapa arriba, el titulo derecho para quien mira) y la balda apoyada en la pata de la mesa
             NuevoPuesto("Fort Treasure Island", 24802, "island 15 M (Fort)", "island 15 M (Fort) scenery", new Vector3(-164.18f, 3.13f, 40.16f), new Vector3(90f, 1f, 0f));
             NuevoPuesto("Fort blank book", 24806, "island 15 M (Fort)", "island 15 M (Fort) scenery", new Vector3(-163.90f, 3.12f, 40.18f), new Vector3(90f, 1f, 0f));
+            NuevoPuesto("Fort logbook", IndiceDiario, "island 15 M (Fort)", "island 15 M (Fort) scenery", new Vector3(-163.62f, 3.13f, 40.21f), new Vector3(90f, 1f, 0f));
             NuevoPuesto("Fort bookshelf", IndiceBalda, "island 15 M (Fort)", "island 15 M (Fort) scenery", new Vector3(-164.40f, 2.70f, 40.50f), new Vector3(0f, 0f, 90f));
             // Gold Rock (la isla esta a escala 0,5: las alturas sobre la mesa van al doble)
             NuevoPuesto("Gold Rock Ali Baba", 24803, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1464.74f, 6.74f, -394.82f), new Vector3(90f, 234f, 0f));
             NuevoPuesto("Gold Rock Sindbad", 24804, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1464.38f, 6.753f, -394.27f), new Vector3(90f, 238f, 0f));
-            NuevoPuesto("Gold Rock blank book", 24806, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1463.83f, 6.75f, -393.60f), new Vector3(90f, 234f, 0f));
+            NuevoPuesto("Gold Rock blank book", 24806, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1463.95f, 6.75f, -393.77f), new Vector3(90f, 234f, 0f));
+            NuevoPuesto("Gold Rock logbook", IndiceDiario, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1463.61f, 6.775f, -393.31f), new Vector3(90f, 235f, 0f));
             NuevoPuesto("Gold Rock bookshelf", IndiceBalda, "island 1 A Gold Rock", "island 1 A (gold rock) scenery", new Vector3(1466.09f, 6.385f, -394.86f), new Vector3(0f, 55f, 90f));
             // Dragon Cliffs: en el puesto del mercado del este
             NuevoPuesto("Dragon Cliffs Art of War", 24805, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.234f, 1.80f, -569.973f), new Vector3(90f, 230f, 0f));
             NuevoPuesto("Dragon Cliffs blank book", 24806, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.614f, 1.80f, -569.120f), new Vector3(90f, 256f, 0f));
+            NuevoPuesto("Dragon Cliffs logbook", IndiceDiario, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.393f, 1.815f, -569.536f), new Vector3(90f, 243f, 0f));
             NuevoPuesto("Dragon Cliffs bookshelf", IndiceBalda, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.65f, 1.5f, -570.45f), new Vector3(0f, -110f, 90f));
             NuevoPuesto("Dragon Cliffs canvas", IndiceLienzo, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.77f, 1.04f, -568.87f), new Vector3(15f, 335f, 0f));
             NuevoPuesto("Dragon Cliffs easel", IndiceCaballete, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.28f, 1.12f, -568.11f), 120f);

@@ -169,6 +169,13 @@ namespace BibliotecaMod
             Plugin.DatosLibro d = l != null ? l.Datos : null;
             return d != null ? d.Grosor : 0.03f;
         }
+        // El cuaderno es mas grande que los demas: de pie sobresale por arriba y un par de dedos por delante
+        private static float Escala(ShipItem s)
+        {
+            LibroItem l = s as LibroItem;
+            Plugin.DatosLibro d = l != null ? l.Datos : null;
+            return d != null ? d.Escala : 1f;
+        }
         private float Ocupado(int b) { float o = 0f; foreach (ShipItem s in Baldas()[b]) o += Grosor(s) + Hueco; return o; }
         private bool Cabe(int b, ShipItem s) { return Ocupado(b) + Grosor(s) <= ancho; }
         private bool Tiene(ShipItem s) { foreach (List<ShipItem> l in Baldas()) if (l.Contains(s)) return true; return false; }
@@ -251,8 +258,8 @@ namespace BibliotecaMod
         // Donde va cada libro: de pie, lomo hacia ti (-Z), en fila desde la izquierda
         private Vector3 Sitio(int b, float x, ShipItem s)
         {
-            float z = frente + 0.012f + Plugin.AnchoLibro / 2f;
-            return new Vector3(-ancho / 2f + x + Grosor(s) / 2f, alturas[b] + Plugin.AltoLibro / 2f + 0.002f, z);
+            float e = Escala(s), z = Mathf.Min(frente + 0.012f, -0.022f - Plugin.AnchoLibro * e) + Plugin.AnchoLibro * e / 2f;   // sin meterse en el liston de atras
+            return new Vector3(-ancho / 2f + x + Grosor(s) / 2f, alturas[b] + Plugin.AltoLibro * e / 2f + 0.002f, z);
         }
         private static readonly Quaternion Giro = Quaternion.Euler(0f, -90f, 0f);   // el lomo (-X del libro) mira a -Z
 
@@ -294,10 +301,10 @@ namespace BibliotecaMod
                 {
                     if (l == null || !l.sold || l.held != null || l.itemRigidbodyC == null || De(l) != null) continue;
                     Vector3 p = yo.InverseTransformPoint(l.itemRigidbodyC.transform.position);
-                    if (Mathf.Abs(p.x) > ancho / 2f + 0.02f || p.z < frente - 0.05f || p.z > frente + Plugin.AnchoLibro + 0.08f) continue;
+                    if (Mathf.Abs(p.x) > ancho / 2f + 0.02f || p.z < frente - 0.07f || p.z > frente + Plugin.AnchoLibro + 0.08f) continue;
                     for (int b = 0; b < bs.Length; b++)
                     {
-                        float c = alturas[b] + Plugin.AltoLibro / 2f;
+                        float c = alturas[b] + Plugin.AltoLibro * Escala(l) / 2f;
                         if (Mathf.Abs(p.y - c) > 0.08f) continue;
                         if (nuevos[b] == null) nuevos[b] = new List<KeyValuePair<float, ShipItem>>();
                         nuevos[b].Add(new KeyValuePair<float, ShipItem>(p.x, l));

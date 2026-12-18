@@ -15,7 +15,7 @@ namespace BibliotecaMod
     //   P  = pintar en el caballete que tienes delante (la vista se queda quieta y pintas con el raton).
     //   O  = modo foto: 1) encuadras; 2) O fija la vista y sale el lienzo semitransparente para calcar; 3) O termina.
     //   Cada lienzo guarda su cuadro en la carpeta de partidas: BooksAndPaints/slotN/<numero del lienzo>.png
-    [BepInPlugin(ID, "Books & Paints", "1.0.0")]
+    [BepInPlugin(ID, "Books & Paints", "1.1.0")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string ID = "vikingdmike.booksandpaints";
@@ -200,6 +200,8 @@ namespace BibliotecaMod
         // ---------------- Teclas ----------------
         private void Update()
         {
+            VigilarDiario();
+            if (md != ModoDiario.Nada) return;   // escribiendo en el cuaderno: las teclas son suyas
             MirarCaballete();
 #if DEBUG
             if (Input.GetKeyDown(KeyCode.F8) && modo == Modo.Nada) StartCoroutine(CrearDePrueba());
@@ -208,7 +210,7 @@ namespace BibliotecaMod
             if (Input.GetKeyDown(KeyCode.F11) && modo == Modo.Nada) StartCoroutine(EstanteriasDePrueba());
 #endif
             // Leyendo: + y - cambian el tamano de la letra (sin perder por donde vas)
-            if (Leyendo != null && modo == Modo.Nada)
+            if (Leyendo != null && modo == Modo.Nada && !Leyendo.EsDiario)
             {
                 int cambio = 0;
                 if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus) || Input.GetKeyDown(KeyCode.Plus) || Input.GetKeyDown(KeyCode.RightBracket)) cambio = 2;
@@ -233,7 +235,7 @@ namespace BibliotecaMod
                 else if (modo == Modo.Nada) EntrarCaballete();
             }
             // Intro: seguir calcando con la foto guardada del lienzo (desde fuera o al encuadrar)
-            if ((modo == Modo.Nada || modo == Modo.Encuadrar) && !capturando && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
+            if (((modo == Modo.Nada && Leyendo == null) || modo == Modo.Encuadrar) && !capturando && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
             {
                 if (modo == Modo.Nada && cercaConFoto) Elegir(3.5f);
                 if (actual != null && actual.TieneFoto())
@@ -693,8 +695,16 @@ namespace BibliotecaMod
 
         private void OnGUI()
         {
+            GuiTodo();
+            // Lo ultimo: imprimir cambia las medidas de la interfaz hasta que acaba este repintado
+            if (exportando != null && Event.current.type == EventType.Repaint) PasoExportar();   // exportando el cuaderno: una hoja cada vez
             if (PaginasSucias && Event.current.type == EventType.Repaint) ImprimirPaginas();   // libro abierto: imprimir sus dos paginas
             if (TapasPendientes.Count > 0 && Event.current.type == EventType.Repaint) ImprimirTapas();   // titulos de los libros propios
+        }
+
+        private void GuiTodo()
+        {
+            if (GuiDiario()) { AvisoDiario(); return; }
             if (Eligiendo != null) { DibujarLista(); return; }   // eligiendo que libro sera un libro en blanco
             float e = Escala();
             if (estilo == null) estilo = new GUIStyle(GUI.skin.label);
@@ -706,6 +716,7 @@ namespace BibliotecaMod
             if (Leyendo != ultimoLeido) { ultimoLeido = Leyendo; if (Leyendo != null) ayudaLecturaHasta = Time.time + 6f; }
             if (Leyendo != null && Time.time < ayudaLecturaHasta)
                 GUI.Label(new Rect(Screen.width / 2f - 330f * e, Screen.height - 40f * e, 660f * e, 26f * e),
+                    Leyendo.EsDiario ? "Enter: write and draw     Wheel: turn page     Shift + wheel: closer / further" :
                     "Wheel: turn page     Shift + wheel: closer / further     + / - : text size", estilo);
             if (aviso != null && Time.time < avisoHasta)
                 GUI.Label(new Rect(Screen.width / 2f - 260f * e, Screen.height * 0.56f, 520f * e, 26f * e), aviso, estilo);
@@ -826,21 +837,7 @@ namespace BibliotecaMod
                 Vector3 a = cam.WorldToScreenPoint(punto), b = cam.WorldToScreenPoint(punto + ancho * (radio / Ancho));
                 radioPantalla = Vector2.Distance(a, b);
             }
-            if (aro == null)
-            {
-                const int n = 128;
-                aro = new Texture2D(n, n, TextureFormat.RGBA32, false);
-                Color32[] c = new Color32[n * n];
-                for (int y = 0; y < n; y++)
-                    for (int x = 0; x < n; x++)
-                    {
-                        float dd = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
-                        byte al = (byte)(255f * Mathf.Clamp01(1f - Mathf.Abs(dd - 0.9f) / 0.07f));
-                        c[y * n + x] = new Color32(255, 255, 255, al);
-                    }
-                aro.SetPixels32(c);
-                aro.Apply(false, true);
-            }
+            Aro();
             radioPantalla = Mathf.Max(radioPantalla, 3f);
             Color antes = GUI.color;
             if (herr == Herramienta.Raspar)
@@ -869,6 +866,39 @@ namespace BibliotecaMod
             GUI.color = c2;
             GUI.DrawTexture(new Rect(raton.x - radioPantalla, raton.y - radioPantalla, radioPantalla * 2f, radioPantalla * 2f), aro);
             GUI.color = antes;
+        }
+
+        private static Texture2D Aro()
+        {
+            if (aro == null)
+            {
+                const int n = 128;
+                aro = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                Color32[] c = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float dd = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                        byte al = (byte)(255f * Mathf.Clamp01(1f - Mathf.Abs(dd - 0.9f) / 0.07f));
+                        c[y * n + x] = new Color32(255, 255, 255, al);
+                    }
+                aro.SetPixels32(c);
+                aro.Apply(false, true);
+            }
+            return aro;
+        }
+
+        private void AvisoDiario()
+        {
+            float e = Escala();
+            if (aviso != null && Time.time < avisoHasta && !capturando)
+            {
+                Rect r = new Rect(Screen.width / 2f - 330f * e, Screen.height - 80f * e, 660f * e, 28f * e);
+                GUI.Box(r, GUIContent.none); GUI.Box(r, GUIContent.none);
+                TextAnchor a = estilo.alignment; estilo.alignment = TextAnchor.MiddleCenter;
+                GUI.Label(r, aviso, estilo);
+                estilo.alignment = a;
+            }
         }
 
         private static string Corto(string n) { int i = n.IndexOf(' '); return n.Length > 12 && i > 0 ? n.Substring(i + 1) : n; }

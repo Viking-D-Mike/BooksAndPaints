@@ -137,6 +137,7 @@ namespace BibliotecaMod
             string titulo, autor;
             string cuerpo = LeerPropio(d.Archivo, out titulo, out autor);
             if (cuerpo == null) return d.Nombre + "\n\n(this book's file is missing: " + Path.GetFileName(d.Archivo) + ")";
+            if (cuerpo.StartsWith("[logbook]")) return cuerpo;   // un cuaderno exportado: sin portadilla, sus hojas emparejadas como en el original
             // portadilla: titulo y autor (o un adorno), y luego el texto
             return titulo + "\n\n" + (autor != null ? "by " + autor : "* * *") + "\n\n" + cuerpo;
         }

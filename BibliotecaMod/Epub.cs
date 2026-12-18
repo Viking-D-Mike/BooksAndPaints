@@ -130,6 +130,7 @@ namespace BibliotecaMod
                 if (html != null) sb.Append(Html(html, Carpeta(archivo))).Append("\n\n");
             }
             string t = sb.ToString();
+            if (opf.Contains("\"" + EpubSalida.Marca + "\"")) t = "[logbook]\n\n" + t;   // un cuaderno exportado: sus hojas van enteras
             int fin = t.IndexOf("*** END OF");   // el pie legal de Project Gutenberg
             if (fin >= 0) t = t.Substring(0, fin);
             int ini = t.IndexOf("*** START OF");
