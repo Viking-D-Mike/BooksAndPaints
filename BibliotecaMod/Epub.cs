@@ -98,6 +98,15 @@ namespace BibliotecaMod
             return a;
         }
 
+        // La ficha (.opf) del libro, para mirar sus marcas
+        public static string Opf(string ruta)
+        {
+            string contenedor = Texto(ruta, "META-INF/container.xml");
+            if (contenedor == null) return null;
+            Match mr = Regex.Match(contenedor, "full-path\\s*=\\s*\"([^\"]+)\"");
+            return mr.Success ? Texto(ruta, mr.Groups[1].Value) : null;
+        }
+
         // Todo el libro como nuestro texto. Devuelve null si no se puede leer.
         public static string Convertir(string ruta, out string titulo, out string autor)
         {

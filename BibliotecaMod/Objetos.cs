@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -71,6 +71,7 @@ namespace BibliotecaMod
             NuevoPuesto("Dragon Cliffs bookshelf", IndiceBalda, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.65f, 1.5f, -570.45f), new Vector3(0f, -110f, 90f));
             NuevoPuesto("Dragon Cliffs canvas", IndiceLienzo, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.77f, 1.04f, -568.87f), new Vector3(15f, 335f, 0f));
             NuevoPuesto("Dragon Cliffs easel", IndiceCaballete, "island 9 E Dragon Cliffs", "island 9 E (dragon cliffs) scenery", new Vector3(-173.28f, 1.12f, -568.11f), 120f);
+            ConfigurarBarril();
 #if DEBUG
             foreach (Puesto t in puestos)
             {
@@ -125,6 +126,10 @@ namespace BibliotecaMod
             li.big = false;            // como los cuadros: cabe en el inventario
             li.wallAttachment = true;  // y se cuelga en la pared (y se clava con el martillo), como los adornos de pared
             PrefabCaballete = cab; PrefabLienzo = lie;
+            GameObject bar = paquete.LoadAsset<GameObject>("barril_libro");
+            // El barril nunca debe impedir que se carguen los libros (si falla, los libros de la partida se perderian)
+            try { if (bar != null) PrepararBarril(bar); else Logger.LogError("Falta el barril en pintura_bundle"); }
+            catch (System.Exception e) { PrefabBarril = null; Logger.LogError("BARRIL: no he podido prepararlo (el resto del mod sigue): " + e); }
         }
 
         // El juego cuelga en la pared con la espalda (+Z) contra ella y lleva los objetos con +Z hacia delante:
@@ -197,6 +202,7 @@ namespace BibliotecaMod
             foreach (DatosLibro d in Libros) nuestros.Add(new KeyValuePair<int, GameObject>(d.Indice, d.Prefab));
             if (PrefabBalda != null) nuestros.Add(new KeyValuePair<int, GameObject>(IndiceBalda, PrefabBalda));
             if (PrefabLibreria != null) nuestros.Add(new KeyValuePair<int, GameObject>(IndiceLibreria, PrefabLibreria));
+            if (PrefabBarril != null) nuestros.Add(new KeyValuePair<int, GameObject>(IndiceBarril, PrefabBarril));
             int maximo = 0;
             foreach (KeyValuePair<int, GameObject> p in nuestros)
             {

@@ -57,7 +57,8 @@ namespace BibliotecaMod
             {
                 Directory.CreateDirectory(CarpetaPropios);
                 List<string> l = new List<string>(Directory.GetFiles(CarpetaPropios, "*.txt"));
-                l.AddRange(Directory.GetFiles(CarpetaPropios, "*.epub"));
+                // Los cuadernos exportados (de otros jugadores o tuyos) no salen en la lista: van a los barriles a la deriva
+                foreach (string f in Directory.GetFiles(CarpetaPropios, "*.epub")) if (!EsCuadernoExportado(f)) l.Add(f);
                 string[] a = l.ToArray();
                 for (int i = 0; i < a.Length; i++) a[i] = Path.GetFileName(a[i]);
                 System.Array.Sort(a);
@@ -66,17 +67,44 @@ namespace BibliotecaMod
             catch (System.Exception e) { Log.LogWarning("LIBROS PROPIOS: " + e.Message); return new string[0]; }
         }
 
+        // Si un .epub es un cuaderno exportado por Books & Paints (lleva la marca). Se recuerda por archivo, tamano y fecha
+        // para no tener que abrirlo cada vez.
+        private static readonly Dictionary<string, KeyValuePair<string, bool>> marcados = new Dictionary<string, KeyValuePair<string, bool>>();
+        public static bool EsCuadernoExportado(string ruta)
+        {
+            try
+            {
+                FileInfo fi = new FileInfo(ruta);
+                string huella = fi.Length + "|" + fi.LastWriteTimeUtc.Ticks;
+                KeyValuePair<string, bool> v;
+                if (marcados.TryGetValue(ruta, out v) && v.Key == huella) return v.Value;
+                string opf = Epub.Opf(ruta);
+                bool si = opf != null && opf.Contains(EpubSalida.Marca);
+                marcados[ruta] = new KeyValuePair<string, bool>(huella, si);
+                return si;
+            }
+            catch { return false; }
+        }
+
         // Un libro en blanco convertido en el libro de un archivo: misma forma, su propio texto
         public static DatosLibro LibroPropio(DatosLibro blanco, string archivo)
         {
-            string ruta = Path.Combine(CarpetaPropios, archivo);
+            string ruta = RutaLibro(archivo);   // MyBooks, o la coleccion del barril ("sea:")
             string titulo, autor;
-            LeerPropio(ruta, out titulo, out autor);
+            string cuerpo = LeerPropio(ruta, out titulo, out autor);
             DatosLibro d = new DatosLibro
             {
                 Clave = null, Archivo = ruta, Nombre = titulo, Autor = autor, Indice = blanco.Indice, Precio = blanco.Precio, Grosor = blanco.Grosor,
                 Cuero = blanco.Cuero, Papel = blanco.Papel, Cerrado = blanco.Cerrado, Abierto = blanco.Abierto
             };
+            // Un cuaderno exportado tiene la forma y la tapa del Logbook (mas grande, azul con laton), no la del libro en blanco
+            DatosLibro diario = cuerpo != null && cuerpo.StartsWith("[logbook]") ? Libros.Find(x => x.Diario) : null;
+            if (diario != null)
+            {
+                d.CuadernoExportado = true;
+                d.Cuero = diario.Cuero; d.Papel = diario.Papel; d.Cerrado = diario.Cerrado; d.Abierto = diario.Abierto;
+                d.Grosor = diario.Grosor; d.Escala = diario.Escala;
+            }
             propios.Add(d);
             return d;
         }
@@ -221,6 +249,7 @@ namespace BibliotecaMod
                     l.Tapa.Create();
                 }
                 Graphics.Blit(d.Cuero.mainTexture, l.Tapa);   // la tapa en blanco tal cual
+                if (d.CuadernoExportado) { TapaCuaderno(l, d, oro, sombra); continue; }
 
                 // Medidas: titulo de la tapa (hasta 4 lineas de 300 puntos), autor y lomo (una linea de 400 puntos)
                 string titulo = d.Nombre.ToUpperInvariant();
@@ -268,6 +297,46 @@ namespace BibliotecaMod
             }
             TapasPendientes.Clear();
             RenderTexture.active = antes;
+        }
+
+        // Cuaderno exportado: se deja "SHIP'S LOG" y la rosa de los vientos, y debajo de la rosa va su titulo y, bajo el adorno,
+        // el nombre del capitan (en la tapa del Logbook hay hueco entre la rosa, y=435, y el marco de abajo, y=545)
+        private static void TapaCuaderno(LibroItem l, DatosLibro d, Color oro, Color sombra)
+        {
+            string titulo = d.Nombre.ToUpperInvariant();
+            int tam = 34; List<string> lineas;
+            do { lineas = PartirGL(titulo, tam, 270f); tam -= 2; } while ((lineas.Count > 2 || MasAncha(lineas, tam + 2) > 270f) && tam > 14);
+            tam += 2;
+            string autor = d.Autor != null && d.Autor.Trim().Length > 0 ? d.Autor.ToUpperInvariant() : null;
+            int tamAutor = 20; while (autor != null && AnchoGL(autor, tamAutor) > 270f && tamAutor > 10) tamAutor--;
+            foreach (string li in lineas) letra.RequestCharactersInTexture(li, tam, FontStyle.Bold);
+            if (autor != null) letra.RequestCharactersInTexture(autor, tamAutor, FontStyle.Bold);
+
+            RenderTexture.active = l.Tapa;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, 1024, 1024, 0);
+            if (matLetra == null) matLetra = new Material(letra.material);
+            matLetra.mainTexture = letra.material.mainTexture;
+            matLetra.SetPass(0);
+            GL.Begin(GL.QUADS);
+            float y = (lineas.Count == 1 ? 475f : 452f) - tam * 0.5f;
+            foreach (string li in lineas)
+            {
+                float x = 192f - AnchoGL(li, tam) / 2f;
+                LetrasGL(li, tam, x + 2f, y + tam + 2f, sombra, 0f, Vector2.zero);
+                LetrasGL(li, tam, x, y + tam, oro, 0f, Vector2.zero);
+                y += tam * 1.1f;
+            }
+            if (autor != null)
+            {
+                float x = 192f - AnchoGL(autor, tamAutor) / 2f;
+                LetrasGL(autor, tamAutor, x + 1.5f, 532f + 1.5f, sombra, 0f, Vector2.zero);
+                LetrasGL(autor, tamAutor, x, 532f, oro, 0f, Vector2.zero);
+            }
+            GL.End();
+            GL.PopMatrix();
+            l.Tapa.GenerateMips();
+            l.PonerTapa();
         }
 
         private static float AnchoGL(string s, int tam)

@@ -294,7 +294,21 @@ namespace BibliotecaMod
             propio = Plugin.LibroPropio(Base, archivo);
             name = propio.Nombre;
             if (guardar && Id != 0) Plugin.GuardarArchivo(Id, archivo);
+            if (propio.CuadernoExportado) ComoLogbook();   // con la tapa de Ship's Log (el titulo y el capitan se imprimen debajo de la rosa)
             if (!Plugin.TapasPendientes.Contains(this)) Plugin.TapasPendientes.Add(this);
+        }
+        // Este ejemplar pasa a tener la malla, los materiales y el tamano del Logbook
+        private void ComoLogbook()
+        {
+            if (filtro == null) filtro = GetComponent<MeshFilter>();
+            if (filtro != null) filtro.sharedMesh = abierto ? propio.Abierto : propio.Cerrado;
+            MeshRenderer r = GetComponent<MeshRenderer>();
+            if (r != null) { r.sharedMaterials = new[] { propio.Cuero, propio.Papel, propio.Papel }; mats = null; }
+            BoxCollider caja = GetComponent<BoxCollider>();
+            if (caja != null) { caja.center = propio.Cerrado.bounds.center; caja.size = propio.Cerrado.bounds.size; }
+            BoxCollider cajaFisica = itemRigidbodyC != null ? itemRigidbodyC.GetComponent<BoxCollider>() : null;
+            if (cajaFisica != null) { cajaFisica.center = propio.Cerrado.bounds.center; cajaFisica.size = propio.Cerrado.bounds.size; }
+            inventoryScale = 1f / Mathf.Max(0.01f, propio.Escala);
         }
         public void AbrirYa() { if (held != null) Abrir(true); }
         public void PonerTapa()

@@ -1,3 +1,10 @@
+## 1.2.0
+
+- New: castaway barrels. Now and then, sailing in open sea far from land, you may find a small barrel adrift with a pole, a red rag waving in the wind and a lantern that lights up at night. Break it open to find a book inside (and some firewood).
+- New: a collection of 30 public domain books of the sea and of the age of sail (Moby-Dick, Robinson Crusoe, Twenty Thousand Leagues Under the Sea, Captain Blood...), only found in castaway barrels. Many come with their original illustrations.
+- New: logbooks from other players. Put the logbooks other players share with you in `MyBooks/LogBooks` and they may turn up inside castaway barrels, looking like a real logbook. Your own logbooks never do.
+- Changed: shared logbooks are no longer listed in the blank book (they are found at sea instead).
+
 ## 1.1.0
 
 - New: the logbook, a book of 100 blank pages to write and draw in. Text and drawings share the same pages, and the text makes room for the drawings.
