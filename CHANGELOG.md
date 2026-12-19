@@ -1,3 +1,9 @@
+## 1.2.1
+
+- New: other mods can add their own loot to castaway barrels (see *For modders* in the README). The barrel still always gives its book and firewood.
+- Fixed: logbooks you exported before 1.2.0 could turn up for you in a castaway barrel. Now every logbook in your `Exported logbooks` folder counts as yours.
+- The source code is now under the MIT License.
+
 ## 1.2.0
 
 - New: castaway barrels. Now and then, sailing in open sea far from land, you may find a small barrel adrift with a pole, a red rag waving in the wind and a lantern that lights up at night. Break it open to find a book inside (and some firewood).

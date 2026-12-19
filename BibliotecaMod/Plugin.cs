@@ -15,7 +15,7 @@ namespace BibliotecaMod
     //   P  = pintar en el caballete que tienes delante (la vista se queda quieta y pintas con el raton).
     //   O  = modo foto: 1) encuadras; 2) O fija la vista y sale el lienzo semitransparente para calcar; 3) O termina.
     //   Cada lienzo guarda su cuadro en la carpeta de partidas: BooksAndPaints/slotN/<numero del lienzo>.png
-    [BepInPlugin(ID, "Books & Paints", "1.2.0")]
+    [BepInPlugin(ID, "Books & Paints", "1.2.1")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string ID = "vikingdmike.booksandpaints";
@@ -211,7 +211,9 @@ namespace BibliotecaMod
             if (Input.GetKeyDown(KeyCode.F10)) Localizar();
             if (Input.GetKeyDown(KeyCode.F9) && modo == Modo.Nada) StartCoroutine(LibrosDePrueba());
             if (Input.GetKeyDown(KeyCode.F11) && modo == Modo.Nada) StartCoroutine(EstanteriasDePrueba());
-            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada) BarrilDePrueba();   // F7 es de TeleportVDM
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && !ctrl) BarrilDePrueba();   // F7 es de TeleportVDM
+            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && ctrl) BotinDePrueba();      // la puerta para otros mods
 #endif
             // Leyendo: + y - cambian el tamano de la letra (sin perder por donde vas)
             if (Leyendo != null && modo == Modo.Nada && !Leyendo.EsDiario)

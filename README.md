@@ -52,7 +52,7 @@ The logbook is bigger than the other books, but it also goes on the bookshelf. E
 Now and then, while you sail in open sea far from any land, you may spot a small barrel adrift ahead of you: a pole with a red rag that waves in the wind (and hangs down when there is no wind) and a little lantern that lights up at night.
 
 - Pick it up like a crate. Look at it, or hold it, and **right click** to break it open.
-- Inside there is a book, and the barrel gives you some firewood for the stove.
+- Inside there is a book, and the barrel gives you some firewood for the stove. Other mods can add their own finds too (see *For modders* below).
 - If you sail away and leave it behind, it is lost.
 
 The books come from a collection of **30 public domain books of the sea and of the age of sail**, chosen so that you rarely find the same one twice: *Moby-Dick*, *Robinson Crusoe*, *Twenty Thousand Leagues Under the Sea*, *The Mysterious Island*, *Two Years Before the Mast*, *Captains Courageous*, *The Rime of the Ancient Mariner*, *Typhoon*, *Youth*, *Lord Jim*, *The Sea-Wolf*, *The Coral Island*, *Mr. Midshipman Easy*, *Captain Blood*, *The Swiss Family Robinson*, *Sailing Alone Around the World*, *The Narrative of Arthur Gordon Pym*, *Toilers of the Sea*, *The Voyage of the Beagle*, *Captain Cook's Journal*, *A Voyage to the South Sea* (the Bounty), *Gulliver's Travels*, *Kidnapped*, *The Odyssey*, *The Iliad*, *Around the World in Eighty Days*, *The Count of Monte Cristo*, *Don Quixote*, *Peter Pan* and *Three Men in a Boat*. Many of them come with their original illustrations.
@@ -60,6 +60,50 @@ The books come from a collection of **30 public domain books of the sea and of t
 **Logbooks from other players:** put the logbooks other players share with you (the exported .epub files) in `BepInEx/config/BooksAndPaints/MyBooks/LogBooks` (in `MyBooks` works too). From then on, castaway barrels may bring one of them instead of a book, with the cover and size of a logbook. Your own logbooks never turn up for you, and logbooks are not listed in the blank book.
 
 Castaway barrels are rare on purpose: on average about one every four hours of sailing in open sea. You can change it in F1 (Castaway barrel).
+
+## For modders: your own loot in castaway barrels
+
+Other mods can put their own items in castaway barrels. The barrel always gives its firewood and its book; your item comes out as an extra, with the chance you choose. Use Books & Paints as a **soft dependency**, so your mod keeps working without it.
+
+```csharp
+using BepInEx;
+using BepInEx.Bootstrap;
+using System.Runtime.CompilerServices;
+
+[BepInPlugin("you.yourmod", "Your Mod", "1.0.0")]
+[BepInDependency("vikingdmike.booksandpaints", BepInDependency.DependencyFlags.SoftDependency)]
+public class YourPlugin : BaseUnityPlugin
+{
+    private void Awake()
+    {
+        if (Chainloader.PluginInfos.ContainsKey("vikingdmike.booksandpaints"))
+            BarrelLoot.Register();
+    }
+}
+
+// In a class of its own, so Books & Paints is only needed when it is installed
+internal static class BarrelLoot
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Register()
+    {
+        BooksAndPaints.CastawayBarrels.AddLoot(
+            "you.yourmod.chart",                       // a unique id
+            () => YourMod.HasSomethingToFind() ? 0.5f : 0f,   // chance (0-1), asked every time a barrel is opened
+            (position, rotation) =>
+            {
+                // Spawn your item at position (just above the opened barrel, facing the player).
+                // For a game item you can use: BooksAndPaints.CastawayBarrels.SpawnGameItem(index, position, rotation);
+                return "a sea chart";                  // text for the notice; "" for none, null if nothing was spawned
+            });
+    }
+}
+```
+
+- The notice then reads: *Inside the barrel: "Moby-Dick" and a sea chart*.
+- `RemoveLoot(id)` takes your loot out again. `ApiVersion` goes up if this API ever changes.
+- If your code throws an error, it is written to the log and the barrel gives its book as usual.
+- In your project, reference `BibliotecaMod.dll` from Books & Paints (with *Copy Local* off).
 
 ## Bookshelf
 
@@ -111,3 +155,9 @@ Press **F1** (ConfigurationManager): **Reading** (book distance and text size), 
 - Logbook handwriting: *La Belle Aurore* by Kimberly Geswein, under the SIL Open Font License (included), with some capitals redrawn for this mod.
 - The 30 books of the castaway barrels are public domain texts from Project Gutenberg (gutenberg.org), with their illustrations made smaller to save space.
 - Digital editions: [Standard Ebooks](https://standardebooks.org) (released into the public domain) for *Treasure Island*, *The Art of War* and *The Forty Thieves*; [sacred-texts.com](https://sacred-texts.com) for *Sindbad*.
+
+## License
+
+- The source code is under the **MIT License** (see `LICENSE`): feel free to learn from it and reuse it, crediting Viking D. Mike. It is on [GitHub](https://github.com/Viking-D-Mike/BooksAndPaints).
+- The 3D models made for this mod (easel, canvas and castaway barrel) are not covered by the MIT License: please ask before reusing them.
+- The books are in the public domain and the logbook handwriting is under the SIL Open Font License, as listed above.

@@ -124,6 +124,15 @@ namespace BibliotecaMod
             try
             {
                 string yo = EpubSalida.Jugador();
+                // Los que has exportado tu (carpeta Exported logbooks): por su numero de cuaderno. Asi se reconocen tambien
+                // los exportados antes de que el mod apuntara el jugador (1.1.0), que no llevan bnp:player
+                HashSet<string> mios = new HashSet<string>();
+                if (Directory.Exists(CarpetaExportados))
+                    foreach (string f in Directory.GetFiles(CarpetaExportados, "*.epub"))
+                    {
+                        string id = IdCuaderno(Epub.Opf(f));
+                        if (id != null) mios.Add(id);
+                    }
                 // en MyBooks/LogBooks, y tambien los que el jugador haya dejado sueltos en MyBooks
                 List<string> archivos = new List<string>();
                 if (Directory.Exists(CarpetaCuadernosAjenos)) archivos.AddRange(Directory.GetFiles(CarpetaCuadernosAjenos, "*.epub"));
@@ -135,12 +144,21 @@ namespace BibliotecaMod
                     if (opf == null) continue;
                     System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(opf, "property=\"bnp:player\">([^<]*)<");
                     if (m.Success && yo.Length > 0 && m.Groups[1].Value.Trim() == yo) continue;   // es tuyo: no te sale a ti
+                    string suId = IdCuaderno(opf);
+                    if (suId != null && mios.Contains(suId)) continue;                              // tambien es tuyo (exportado por ti)
                     bool enLogBooks = Path.GetDirectoryName(f).TrimEnd('\\', '/').EndsWith("LogBooks");
                     l.Add(enLogBooks ? Path.Combine("LogBooks", Path.GetFileName(f)) : Path.GetFileName(f));
                 }
             }
             catch (System.Exception e) { Log.LogWarning("BARRIL: no he podido mirar los cuadernos de otros: " + e.Message); }
             return l;
+        }
+
+        private static string IdCuaderno(string opf)
+        {
+            if (opf == null) return null;
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(opf, "property=\"bnp:logbook-id\">([^<]*)<");
+            return m.Success && m.Groups[1].Value.Trim().Length > 0 ? m.Groups[1].Value.Trim() : null;
         }
 
         private static List<string> LibrosColeccion()
@@ -197,6 +215,18 @@ namespace BibliotecaMod
             listo(si);
         }
 
+        // Para la puerta de otros mods (CastawayBarrels.SpawnGameItem)
+        internal static IEnumerator CrearObjeto(int indice, Vector3 p, Quaternion giro, System.Action<ShipItem> listo)
+        {
+            GameObject[] dir = PrefabsDirectory.instance != null ? PrefabsDirectory.instance.directory : null;
+            if (dir == null || indice < 0 || indice >= dir.Length || dir[indice] == null || dir[indice].GetComponent<ShipItem>() == null)
+            {
+                Log.LogWarning("BARRIL: SpawnGameItem: no hay objeto del juego con el numero " + indice);
+                yield break;
+            }
+            yield return Crear(indice, p, giro, listo);
+        }
+
         // Rompe el barril: se hace pedazos (4 trozos de lena para el fuego) y sale el libro, ya convertido
         public IEnumerator RomperBarril(BarrilItem barril)
         {
@@ -230,24 +260,51 @@ namespace BibliotecaMod
                 yield return Crear(m, pm, Quaternion.Euler(Random.Range(0f, 360f), Random.Range(0f, 360f), 0f), x => { });
             }
             if (!conLibro) { Log.LogInfo("BARRIL: roto (estaba vacio)"); yield break; }
+            Quaternion haciaTi = Quaternion.LookRotation(delante, Vector3.up);
+            // 1) El libro, siempre: de la colección o un cuaderno de otro jugador (como siempre)
+            string texto = null;
             string archivo = LibroDelBarril();
-            if (archivo == null) { Aviso("The barrel was empty... (no books in the Sea books folder)"); yield break; }
-            ShipItem nuevo = null;
-            yield return Crear(24806, p + Vector3.up * 0.2f, Quaternion.LookRotation(delante, Vector3.up), x => nuevo = x);
-            LibroItem li = nuevo as LibroItem;
-            if (li == null) yield break;
-            li.Elegir(archivo, true);
-            ApuntarEncontrado(archivo);
-            string titulo = li.Datos != null ? li.Datos.Nombre : Path.GetFileNameWithoutExtension(archivo);
-            bool cuaderno = li.Datos != null && li.Datos.CuadernoExportado;
-            aviso = (cuaderno ? "Inside the barrel: a logbook! \"" : "Inside the barrel: \"") + titulo + "\"";
+            if (archivo != null)
+            {
+                ShipItem nuevo = null;
+                yield return Crear(24806, p + Vector3.up * 0.2f, haciaTi, x => nuevo = x);
+                LibroItem li = nuevo as LibroItem;
+                if (li != null)
+                {
+                    li.Elegir(archivo, true);
+                    ApuntarEncontrado(archivo);
+                    string titulo = li.Datos != null ? li.Datos.Nombre : Path.GetFileNameWithoutExtension(archivo);
+                    bool cuaderno = li.Datos != null && li.Datos.CuadernoExportado;
+                    texto = (cuaderno ? "a logbook! \"" : "\"") + titulo + "\"";
+                    Log.LogInfo("BARRIL: roto, trae " + archivo);
+                }
+            }
+            // 2) Ademas, a veces, lo que hayan apuntado otros mods (la "puerta", ver BooksAndPaints.CastawayBarrels),
+            //    un poco a un lado para que no caiga encima del libro
+            List<string> extras = BooksAndPaints.CastawayBarrels.Sortear(p + Vector3.up * 0.35f + Quaternion.Euler(0f, 90f, 0f) * delante * 0.3f, haciaTi);
+            foreach (string x in extras) if (x.Length > 0) texto = texto == null ? x : texto + " and " + x;
+            if (texto == null) { Aviso("The barrel was empty... (no books in the Sea books folder)"); yield break; }
+            aviso = "Inside the barrel: " + texto;
             avisoHasta = Time.time + 6f;
-            Log.LogInfo("BARRIL: roto, trae " + archivo);
         }
 
 #if DEBUG
         // Insert: un barril delante de ti
         public static void BarrilDePrueba() { if (BarrilesMar.Instancia != null) BarrilesMar.Instancia.Intentar(true); }
+        // Ctrl+Insert: hace como si otro mod hubiese apuntado su botin (probabilidad 0.75: sale 3 de cada 4 veces); otra vez lo quita
+        private static bool botinPrueba;
+        public static void BotinDePrueba()
+        {
+            botinPrueba = !botinPrueba;
+            if (botinPrueba)
+                BooksAndPaints.CastawayBarrels.AddLoot("prueba", 0.75f, (pos, giro) =>
+                {
+                    BooksAndPaints.CastawayBarrels.SpawnGameItem(282, pos, giro, si => Log.LogInfo("BARRIL: botin de prueba listo: " + si.name));
+                    return "test loot from another mod";
+                });
+            else BooksAndPaints.CastawayBarrels.RemoveLoot("prueba");
+            Instancia.AvisoLargo(botinPrueba ? "Test loot ON (Ctrl+Insert to turn off)" : "Test loot OFF");
+        }
 #endif
     }
 
@@ -752,6 +809,84 @@ namespace BibliotecaMod
             malla.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
             malla.triangles = new[] { 0, 2, 1, 0, 3, 2 };
             malla.RecalculateBounds();
+        }
+    }
+}
+
+// ======================= La "puerta" para otros mods =======================
+// Para que otros mods (por ejemplo Chartroom, con sus cartas exportadas) metan sus cosas en los barriles de naufrago.
+// Va en ingles y con un nombre facil porque la usaran otros modders.
+namespace BooksAndPaints
+{
+    /// <summary>
+    /// Lets other mods put their own loot inside Books &amp; Paints castaway barrels.
+    /// Use it as a soft dependency (see the README): your mod keeps working without Books &amp; Paints.
+    /// </summary>
+    public static class CastawayBarrels
+    {
+        /// <summary>Goes up if this API ever changes.</summary>
+        public const int ApiVersion = 1;
+
+        private class Botin { public string Id; public System.Func<float> Peso; public System.Func<UnityEngine.Vector3, UnityEngine.Quaternion, string> Crear; }
+        private static readonly System.Collections.Generic.List<Botin> botines = new System.Collections.Generic.List<Botin>();
+
+        /// <summary>
+        /// Adds (or replaces, if the id already exists) loot that can come out of a castaway barrel.
+        /// The barrel always gives its firewood and its book; your loot comes out as an extra.
+        /// <para><paramref name="chance"/>: chance (0-1) that your loot also comes out when a barrel is opened. Asked every
+        /// time, so it can change (for example return 0 when the player has nothing of yours to find).</para>
+        /// <para><paramref name="spawn"/>: called when your loot comes out, with a position just above the opened barrel
+        /// (a little to the side of the book) and a rotation facing the player. Spawn your item there (see
+        /// <see cref="SpawnGameItem"/>) and return a short text for the notice, which reads
+        /// "Inside the barrel: "Book title" and [your text]" (for example "a sea chart"). Return "" to add nothing to the notice,
+        /// or null if you did not spawn anything.</para>
+        /// </summary>
+        public static void AddLoot(string id, System.Func<float> chance, System.Func<UnityEngine.Vector3, UnityEngine.Quaternion, string> spawn)
+        {
+            if (string.IsNullOrEmpty(id) || chance == null || spawn == null) throw new System.ArgumentException("CastawayBarrels.AddLoot: id, chance and spawn are needed");
+            RemoveLoot(id);
+            botines.Add(new Botin { Id = id, Peso = chance, Crear = spawn });
+            BibliotecaMod.Plugin.Log.LogInfo("BARRIL: '" + id + "' ha apuntado su botin en los barriles");
+        }
+
+        /// <summary>Same as the other AddLoot, with a fixed chance (0-1).</summary>
+        public static void AddLoot(string id, float chance, System.Func<UnityEngine.Vector3, UnityEngine.Quaternion, string> spawn)
+        {
+            AddLoot(id, () => chance, spawn);
+        }
+
+        /// <summary>Removes loot added with this id. Does nothing if it is not there.</summary>
+        public static void RemoveLoot(string id) { botines.RemoveAll(b => b.Id == id); }
+
+        /// <summary>
+        /// Helper: spawns a game item (index in the game's PrefabsDirectory) as a bought item, registered to be saved with the game.
+        /// <paramref name="ready"/> (optional) gets the item a moment later, once its physics are ready.
+        /// </summary>
+        public static void SpawnGameItem(int prefabIndex, UnityEngine.Vector3 position, UnityEngine.Quaternion rotation, System.Action<ShipItem> ready = null)
+        {
+            BibliotecaMod.Plugin.Instancia.StartCoroutine(BibliotecaMod.Plugin.CrearObjeto(prefabIndex, position, rotation, ready ?? (x => { })));
+        }
+
+        // Al romper un barril con libro: cada mod apuntado tira su dado (su probabilidad, 0-1) y, si le toca, saca lo suyo.
+        // Devuelve los textos para el aviso. Si un mod falla, se apunta en el registro y se sigue con los demas.
+        internal static System.Collections.Generic.List<string> Sortear(UnityEngine.Vector3 p, UnityEngine.Quaternion giro)
+        {
+            System.Collections.Generic.List<string> textos = new System.Collections.Generic.List<string>();
+            UnityEngine.Vector3 lado = giro * UnityEngine.Vector3.right * 0.25f;
+            foreach (Botin b in botines.ToArray())
+            {
+                try
+                {
+                    float prob = b.Peso();
+                    if (float.IsNaN(prob) || prob <= 0f || UnityEngine.Random.value >= prob) continue;
+                    string t = b.Crear(p + lado * textos.Count, giro);
+                    if (t == null) { BibliotecaMod.Plugin.Log.LogInfo("BARRIL: '" + b.Id + "' no ha sacado nada"); continue; }
+                    BibliotecaMod.Plugin.Log.LogInfo("BARRIL: ademas trae botin de '" + b.Id + "'");
+                    textos.Add(t);
+                }
+                catch (System.Exception e) { BibliotecaMod.Plugin.Log.LogWarning("BARRIL: el botin de '" + b.Id + "' ha fallado: " + e); }
+            }
+            return textos;
         }
     }
 }
