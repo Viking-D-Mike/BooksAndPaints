@@ -846,7 +846,7 @@ namespace BooksAndPaints
             if (string.IsNullOrEmpty(id) || chance == null || spawn == null) throw new System.ArgumentException("CastawayBarrels.AddLoot: id, chance and spawn are needed");
             RemoveLoot(id);
             botines.Add(new Botin { Id = id, Peso = chance, Crear = spawn });
-            BibliotecaMod.Plugin.Log.LogInfo("BARRIL: '" + id + "' ha apuntado su botin en los barriles");
+            UnityEngine.Debug.Log("Books & Paints: '" + id + "' added loot to castaway barrels");   // log de Unity: funciona aunque el otro mod se apunte antes de que arranque el nuestro
         }
 
         /// <summary>Same as the other AddLoot, with a fixed chance (0-1).</summary>

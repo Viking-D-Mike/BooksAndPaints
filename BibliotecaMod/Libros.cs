@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -98,6 +98,7 @@ namespace BibliotecaMod
             LibroItem li = go.AddComponent<LibroItem>();
             Preparar(li, nombre, precio, 0.3f + grosor * 12f, LibroManoDist.Value, LibroManoAlto.Value, indice);
             li.inventoryScale = 1f / escala;   // en el inventario, como los demas
+            li.inventoryRotation = 180f;        // sin esto, en el inventario (y en las cajas) se veia la contracubierta: ahora la tapa
             li.big = false;             // cabe en el inventario y se lleva en la mano, como los pergaminos
             li.furniturePlaceHeight = 0.005f;
             li.libro = Libros.Count;
@@ -282,6 +283,8 @@ namespace BibliotecaMod
         private Cuaderno hojas;
         public bool EsDiario { get { Plugin.DatosLibro b = Base; return b != null && b.Diario; } }
         public Cuaderno Hojas { get { if (hojas == null) hojas = new Cuaderno(Id); return hojas; } }
+        public Plugin.TapaPropia TapaDiario;   // titulo y color de la tapa (boton Cover); null = aun sin mirar
+        private bool tapaMirada;
         public new void OnDestroy()
         {
             base.OnDestroy();
@@ -395,6 +398,8 @@ namespace BibliotecaMod
             if (abierto && held == null) Abrir(false);   // por si se suelta de una forma que no avisa
             // Libro en blanco: al cargar la partida, mira si ya era un libro y cual
             if (!mirado && sold && Id != 0 && SinElegir) { mirado = true; string a = Plugin.ArchivoGuardado(Id); if (a != null) Elegir(a, false); }
+            // Logbook: al cargar la partida, mira si tiene titulo o color propios
+            if (!tapaMirada && sold && Id != 0 && EsDiario) { tapaMirada = true; if (TapaDiario == null) TapaDiario = Plugin.LeerTapa(Id); if (!TapaDiario.Vacia && !Plugin.TapasPendientes.Contains(this)) Plugin.TapasPendientes.Add(this); }
             if (Tapa != null && !Tapa.IsCreated() && !Plugin.TapasPendientes.Contains(this)) Plugin.TapasPendientes.Add(this);   // la tarjeta grafica la borro: reimprimir
             // Abierto se acerca a la cara para poder leerlo (poco a poco, como cuando bebes de una botella); cerrado vuelve a su sitio
             float dist = abierto ? Plugin.DistLectura.Value : Plugin.LibroManoDist.Value, alto = abierto ? Plugin.LeerAlto.Value : Plugin.LibroManoAlto.Value;

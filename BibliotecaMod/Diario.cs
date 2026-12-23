@@ -220,8 +220,11 @@ namespace BibliotecaMod
             try { if (!soloLeer && File.Exists(RutaFoto(b))) File.Delete(RutaFoto(b)); }
             catch (System.Exception e) { Plugin.Log.LogWarning("CUADERNO: foto: " + e.Message); }
         }
+        // Terminado: ya no tiene foto de la que calcar (Finished, o el Sketch ha acabado de dibujarse solo)
+        public bool Terminado(Boceto b) { return b.Foto == null && !File.Exists(RutaFoto(b)); }
         public void Quitar(Boceto b)
         {
+            BooksAndPaints.Logbooks.AvisarQuitado(Id, b.N);   // la puerta para otros mods (ver el final de este archivo)
             Terminar(b);
             if (b.D != null) Object.Destroy(b.D.Tex);
             b.D = null;
@@ -371,6 +374,92 @@ namespace BibliotecaMod
         private readonly List<Paso> deshacer = new List<Paso>();
         private static float[] granoPapel;
 
+        // ---------------- La tapa de cada logbook: titulo y color del cuero (boton Cover) ----------------
+        // Se guarda en BooksAndPaints/slotN/logbook_<numero>/cover.txt: primera linea el titulo, segunda el numero del color
+        public static readonly string[] NombresColor = { "Navy blue", "Brown", "Black", "Oxblood", "Green", "Tan", "Grey", "Purple" };
+        public static readonly Color32[] ColoresTapa = {
+            // Bastante vivos: con la luz del juego el cuero se ve mucho mas oscuro que aqui (los primeros parecian todos negros)
+            new Color32(0x22, 0x2C, 0x48, 255), new Color32(0x9A, 0x5C, 0x2A, 255), new Color32(0x26, 0x26, 0x28, 255), new Color32(0xA8, 0x22, 0x26, 255),
+            new Color32(0x2E, 0x7A, 0x3C, 255), new Color32(0xD8, 0xA8, 0x68, 255), new Color32(0x8C, 0x92, 0x9A, 255), new Color32(0x74, 0x40, 0x9C, 255) };
+        public class TapaPropia
+        {
+            public string Titulo = ""; public int Color;
+            public bool Vacia { get { return Titulo.Trim().Length == 0 && Color == 0; } }
+        }
+        private static string RutaTapa(int id) { return Path.Combine(Path.Combine(CarpetaCuadros(), "logbook_" + id), "cover.txt"); }
+        public static TapaPropia LeerTapa(int id)
+        {
+            TapaPropia t = new TapaPropia();
+            try
+            {
+                string r = RutaTapa(id);
+                if (!File.Exists(r)) return t;
+                string[] l = File.ReadAllText(r).Replace("\r", "").Split('\n');
+                t.Titulo = l.Length > 0 ? l[0].Trim() : "";
+                int c; if (l.Length > 1 && int.TryParse(l[1].Trim(), out c) && c >= 0 && c < ColoresTapa.Length) t.Color = c;
+            }
+            catch (System.Exception e) { Log.LogWarning("CUADERNO: no he podido leer la tapa: " + e.Message); }
+            return t;
+        }
+        public static void GuardarTapa(int id, TapaPropia t)
+        {
+            try
+            {
+                string r = RutaTapa(id);
+                Directory.CreateDirectory(Path.GetDirectoryName(r));
+                File.WriteAllText(r, t.Titulo.Trim() + "\n" + t.Color + "\n");
+            }
+            catch (System.Exception e) { Log.LogWarning("CUADERNO: no he podido guardar la tapa: " + e.Message); }
+        }
+
+        // La imagen del logbook con otro color de cuero (y sin el "SHIP'S LOG", si lleva titulo propio). Se hace una vez por color
+        private static readonly Dictionary<int, Texture2D> basesTapa = new Dictionary<int, Texture2D>();
+        public static Texture BaseTapa(Texture original, int color, bool sinTitulo)
+        {
+            Texture2D o = original as Texture2D;
+            if (o == null || (color == 0 && !sinTitulo)) return original;
+            int clave = color * 2 + (sinTitulo ? 1 : 0);
+            Texture2D t;
+            if (basesTapa.TryGetValue(clave, out t) && t != null) return t;
+            try
+            {
+                int W = o.width, H = o.height;
+                if (W != 1024 || H != 1024) return original;
+                Color32[] px = o.GetPixels32();
+                // Puntos de la imagen como en los dibujos (y hacia abajo); en la textura la fila 0 es la de abajo
+                System.Func<int, int, int> at = (x, y) => (H - 1 - y) * W + x;
+                if (sinTitulo)
+                {
+                    // Tapa: el titulo se tapa con el mismo trozo de la contracubierta (tiene el mismo marco, sin letras)
+                    for (int y = 88; y < 236; y++) for (int x = 64; x < 322; x++) px[at(x, y)] = px[at(x + 384, y)];
+                    // Lomo: se tapa con un trozo liso de la contracubierta, a la misma altura (sin juntas que se noten)
+                    for (int y = 104; y < 462; y++) for (int x = 782; x < 882; x++) px[at(x, y)] = px[at(x - 182, y)];
+                }
+                if (color != 0)
+                {
+                    // Lo azul oscuro es cuero: se pinta del color nuevo conservando su luz (el grano); el dorado y el papel no se tocan
+                    float lumRef = 0f; int n = 0;
+                    for (int y = TCuero.y; y < TCuero.yMax; y++) for (int x = TCuero.x; x < TCuero.xMax; x++) { Color32 c = px[at(x, y)]; lumRef += 0.3f * c.r + 0.59f * c.g + 0.11f * c.b; n++; }
+                    lumRef = Mathf.Max(1f, lumRef / n);
+                    Color32 dest = ColoresTapa[color];
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        Color32 c = px[i];
+                        float w = Mathf.Clamp01((c.b - c.r - 6f) / 24f);
+                        if (w <= 0f) continue;
+                        float k = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) / lumRef;
+                        px[i] = Color32.Lerp(c, new Color32((byte)Mathf.Min(255f, dest.r * k), (byte)Mathf.Min(255f, dest.g * k), (byte)Mathf.Min(255f, dest.b * k), 255), w);
+                    }
+                }
+                t = new Texture2D(W, H, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, name = "logbook cover " + clave };
+                t.SetPixels32(px);
+                t.Apply(true);
+                basesTapa[clave] = t;
+                return t;
+            }
+            catch (System.Exception e) { Log.LogWarning("CUADERNO: no he podido cambiar el color de la tapa: " + e.Message); return original; }
+        }
+
         // ---------------- Preparar ----------------
         private void PrepararDiario()
         {
@@ -457,7 +546,7 @@ namespace BibliotecaMod
                 if (boc != null) boc.Izq = null;
                 diario.Hojas.Guardar();
             }
-            md = ModoDiario.Nada; diario = null; boton = -1; boc = null; creando = moviendo = false; pidiendoNombre = false;
+            md = ModoDiario.Nada; diario = null; boton = -1; boc = null; creando = moviendo = false; pidiendoNombre = false; pidiendoTapa = false;
             TecladoNuestro = false; SoloMirar = false;
             deshacer.Clear();
             MouseLook.ToggleMouseLookAndCursor(true);
@@ -502,10 +591,11 @@ namespace BibliotecaMod
             estilo.fontSize = Mathf.RoundToInt(15f * e);
             if (md == ModoDiario.Encuadrar) { GuiEncuadrar(ev, e); return true; }
             if (pidiendoNombre) { GuiExportar(ev, e); return true; }   // la ventanita de exportar: el teclado es suyo
+            if (pidiendoTapa) { GuiTapa(ev, e); return true; }         // la ventanita de la tapa (titulo y color)
 
             if (ev.rawType == EventType.MouseUp) { if (seleccionando) { seleccionando = false; if (ancla == cursorT) ancla = -1; } if (boton >= 0 && md == ModoDiario.Dibujar) { diario.Hojas.DibujoCambiado(trazoPag); PaginasSucias = true; } boton = -1; SoltarRecuadro(); if (md == ModoDiario.Encuadrar) return true; }
             if (md == ModoDiario.Calcar && ev.type == EventType.Repaint) FondoCalco(e);
-            Rect barra = new Rect((Screen.width - 1120f * e) / 2f, Screen.height - 48f * e, 1120f * e, 44f * e);
+            Rect barra = new Rect((Screen.width - 1220f * e) / 2f, Screen.height - 48f * e, 1220f * e, 44f * e);
             GuiBarra(barra, e);
             if (md == ModoDiario.Nada || md == ModoDiario.Encuadrar) return true;   // un boton ha cambiado de modo o ha terminado
 
@@ -626,6 +716,8 @@ namespace BibliotecaMod
                     }
                 }
             }
+            x = b.xMax - 424f * e;
+            if (bot("Cover", 80f, false)) { EmpezarTapa(); return; }
             x = b.xMax - 340f * e;
             if (bot("Export", 80f, false)) { EmpezarExportar(); return; }
             x = b.xMax - 252f * e;
@@ -1246,6 +1338,8 @@ namespace BibliotecaMod
                 QuitarPuntoDeMira(f, (Screen.width / 2f - m.x) * k, (m.yMax - Screen.height / 2f) * k, 9f * Mathf.Max(1f, Screen.height / 1080f) * k);
                 diario.Hojas.PonerFoto(boc, f);
                 bien = true;
+                // La puerta para otros mods: la camara aun esta en la vista que se ha cogido
+                BooksAndPaints.Logbooks.AvisarFoto(diario.Id, boc.N, boc.Pag + 1, new Rect(m.x, Screen.height - m.yMax, m.width, m.height), solo);
             }
             catch (System.Exception ex) { Logger.LogWarning("CUADERNO: no he podido hacer la foto: " + ex.Message); }
             VolverDeEncuadrar(bien);
@@ -1444,11 +1538,60 @@ namespace BibliotecaMod
         // Al pulsar Export sale una ventanita para poner tu nombre (y un titulo, si quieres). Se recuerdan para la proxima vez
         private bool pidiendoNombre;
         private string nombreTmp = "", tituloTmp = "";
+        // ---- Cover: titulo y color de la tapa de este logbook ----
+        private bool pidiendoTapa;
+        private string tituloTapaTmp = "";
+        private int colorTapaTmp;
+        private void EmpezarTapa()
+        {
+            if (diario == null) return;
+            TapaPropia t = diario.TapaDiario ?? LeerTapa(diario.Id);
+            tituloTapaTmp = t.Titulo; colorTapaTmp = t.Color;
+            pidiendoTapa = true; primeraVez = true;
+        }
+        private void GuiTapa(Event ev, float e)
+        {
+            Rect r = new Rect(Screen.width / 2f - 280f * e, Screen.height / 2f - 140f * e, 560f * e, 280f * e);
+            GUI.Box(r, GUIContent.none); GUI.Box(r, GUIContent.none); GUI.Box(r, GUIContent.none);
+            GUIStyle tf = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(17f * e) };
+            GUIStyle tit = new GUIStyle(estilo) { fontSize = Mathf.RoundToInt(19f * e), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            float x = r.x + 24f * e, w = r.width - 48f * e, y = r.y + 14f * e;
+            GUI.Label(new Rect(r.x, y, r.width, 28f * e), "Logbook cover", tit); y += 38f * e;
+            GUI.Label(new Rect(x, y, w, 24f * e), "Title on the cover (leave it empty for \"Ship's Log\")", estilo); y += 24f * e;
+            GUI.SetNextControlName("bnp_tapa");
+            tituloTapaTmp = GUI.TextField(new Rect(x, y, w, 30f * e), tituloTapaTmp, 30, tf); y += 42f * e;
+            GUI.Label(new Rect(x, y, w, 24f * e), "Colour: " + NombresColor[colorTapaTmp], estilo); y += 26f * e;
+            float lado = 50f * e, hueco = (w - lado * ColoresTapa.Length) / (ColoresTapa.Length - 1);
+            for (int i = 0; i < ColoresTapa.Length; i++)
+            {
+                Rect m = new Rect(x + i * (lado + hueco), y, lado, lado);
+                if (i == colorTapaTmp && ev.type == EventType.Repaint) { Color a = GUI.color; GUI.color = new Color(1f, 0.8f, 0.35f); GUI.DrawTexture(new Rect(m.x - 3f * e, m.y - 3f * e, m.width + 6f * e, m.height + 6f * e), Texture2D.whiteTexture); GUI.color = a; }
+                if (ev.type == EventType.Repaint) { Color a = GUI.color; GUI.color = ColoresTapa[i]; GUI.DrawTexture(m, Texture2D.whiteTexture); GUI.color = a; }
+                if (ev.type == EventType.MouseDown && ev.button == 0 && m.Contains(ev.mousePosition)) { colorTapaTmp = i; ev.Use(); }
+            }
+            if (primeraVez && ev.type == EventType.Repaint) { GUI.FocusControl("bnp_tapa"); primeraVez = false; }
+            float by = r.yMax - 42f * e;
+            bool si = GUI.Button(new Rect(r.center.x - 130f * e, by, 120f * e, 30f * e), "OK");
+            bool no = GUI.Button(new Rect(r.center.x + 10f * e, by, 120f * e, 30f * e), "Cancel");
+            if (ev.type == EventType.KeyDown && (ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter)) { si = true; ev.Use(); }
+            if (ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape) { no = true; ev.Use(); }
+            if (ev.type == EventType.MouseDown && !r.Contains(ev.mousePosition)) ev.Use();
+            if (no) { pidiendoTapa = false; GUI.FocusControl(null); return; }
+            if (!si) return;
+            pidiendoTapa = false; GUI.FocusControl(null);
+            TapaPropia t = new TapaPropia { Titulo = tituloTapaTmp.Trim(), Color = colorTapaTmp };
+            GuardarTapa(diario.Id, t);
+            diario.TapaDiario = t;
+            if (!TapasPendientes.Contains(diario)) TapasPendientes.Add(diario);   // se vuelve a imprimir la tapa
+            Logger.LogInfo("CUADERNO: tapa del logbook " + diario.Id + ": '" + t.Titulo + "', " + NombresColor[t.Color]);
+        }
+
         private void EmpezarExportar()
         {
             if (exportando != null || abocetando != null || diario == null) return;
             nombreTmp = AutorExport.Value ?? "";
             tituloTmp = TituloExport.Value == "My logbook" ? "" : TituloExport.Value ?? "";
+            if (diario.TapaDiario != null && diario.TapaDiario.Titulo.Length > 0) tituloTmp = diario.TapaDiario.Titulo;   // el titulo de su tapa
             pidiendoNombre = true; primeraVez = true;
         }
         private bool primeraVez;
@@ -1696,6 +1839,124 @@ namespace BibliotecaMod
                 GL.TexCoord2(ci.uvTopRight.x, ci.uvTopRight.y); GL.Vertex3(x1, y0, 0f);
                 GL.TexCoord2(ci.uvBottomRight.x, ci.uvBottomRight.y); GL.Vertex3(x1, y1, 0f);
                 GL.TexCoord2(ci.uvBottomLeft.x, ci.uvBottomLeft.y); GL.Vertex3(x0, y1, 0f);
+            }
+        }
+    }
+}
+
+// ======================= La "puerta" del logbook para otros mods =======================
+// Pedida por Dixie (Living Waters): sus naturalistas pagan por dibujos de criaturas marinas en el logbook.
+// Avisa cuando se hace la foto de un Sketch o Trace (con la camara aun en la vista) y cuando se borra un dibujo,
+// y deja leer lo que hay en una pagina. Solo lee: nunca cambia nada del logbook. Va en ingles porque la usaran otros modders.
+namespace BooksAndPaints
+{
+    /// <summary>
+    /// Lets other mods follow what players draw in their logbooks. Read only: nothing here changes a logbook.
+    /// Use it as a soft dependency (see the README): your mod keeps working without Books &amp; Paints.
+    /// </summary>
+    public static class Logbooks
+    {
+        /// <summary>Goes up if this API ever changes.</summary>
+        public const int ApiVersion = 1;
+
+        /// <summary>Pages in every logbook (numbered 1 to PageCount).</summary>
+        public const int PageCount = BibliotecaMod.Cuaderno.Paginas;
+
+        /// <summary>What you get when the player takes the view for a Sketch or a Trace.</summary>
+        public class PhotoInfo
+        {
+            /// <summary>The logbook (see <see cref="GetLogbookId"/>). It stays the same with the save.</summary>
+            public int LogbookId;
+            /// <summary>The sketch, unique inside its logbook. Taking a new view for the same sketch sends its number again.</summary>
+            public int Sketch;
+            /// <summary>The page the sketch is on, from 1 to <see cref="PageCount"/>.</summary>
+            public int Page;
+            /// <summary>The frame of the view, in screen pixels with (0,0) at the bottom left, as Camera.ScreenPointToRay uses them.</summary>
+            public UnityEngine.Rect ScreenRect;
+            /// <summary>true for a Sketch (drawn by itself), false for a Trace (drawn by the player).</summary>
+            public bool AutoSketch;
+            /// <summary>The camera that took the view. It is still on the view while your handler runs.</summary>
+            public UnityEngine.Camera Camera;
+        }
+
+        /// <summary>One sketch on a page.</summary>
+        public class SketchInfo
+        {
+            /// <summary>The sketch number (the same as <see cref="PhotoInfo.Sketch"/>).</summary>
+            public int Number;
+            /// <summary>Where it is on the page, in page points.</summary>
+            public UnityEngine.Rect Box;
+            /// <summary>true when the player pressed Finished (Trace) or the Sketch finished drawing itself.</summary>
+            public bool Finished;
+        }
+
+        /// <summary>What is on a page.</summary>
+        public class PageInfo
+        {
+            public int LogbookId;
+            /// <summary>From 1 to <see cref="PageCount"/>.</summary>
+            public int Page;
+            /// <summary>The typed text of the page (plain text, without sizes or underlines).</summary>
+            public string Text;
+            public System.Collections.Generic.List<SketchInfo> Sketches = new System.Collections.Generic.List<SketchInfo>();
+        }
+
+        /// <summary>
+        /// Sent right after the player takes the view for a Sketch or a Trace, while the camera is still on that view
+        /// (the same frame), so you can check what is inside <see cref="PhotoInfo.ScreenRect"/>.
+        /// </summary>
+        public static event System.Action<PhotoInfo> PhotoTaken;
+
+        /// <summary>Sent when a sketch is deleted from a logbook: (logbook id, sketch number).</summary>
+        public static event System.Action<int, int> SketchRemoved;
+
+        /// <summary>The logbook id of an item, or -1 if it is not a logbook (for example the one the player holds).</summary>
+        public static int GetLogbookId(ShipItem item)
+        {
+            BibliotecaMod.LibroItem li = item as BibliotecaMod.LibroItem;
+            return li != null && li.EsDiario && li.Id != 0 ? li.Id : -1;
+        }
+
+        /// <summary>
+        /// What is on a page of a logbook, or null if the page number is out of range. Works with logbooks that are not
+        /// loaded too (it reads them from the save folder). Read only.
+        /// </summary>
+        public static PageInfo GetPage(int logbookId, int page)
+        {
+            if (page < 1 || page > PageCount || logbookId <= 0) return null;
+            BibliotecaMod.Cuaderno c = Buscar(logbookId);
+            PageInfo info = new PageInfo { LogbookId = logbookId, Page = page, Text = c.Texto[page - 1] ?? "" };
+            foreach (BibliotecaMod.Cuaderno.Boceto b in c.Bocetos)
+                if (b.Pag == page - 1) info.Sketches.Add(new SketchInfo { Number = b.N, Box = b.R, Finished = c.Terminado(b) });
+            return info;
+        }
+
+        // El cuaderno: el del logbook que hay en el mundo (con lo ultimo que se ha escrito) o, si no esta, lo guardado
+        private static BibliotecaMod.Cuaderno Buscar(int id)
+        {
+            foreach (BibliotecaMod.LibroItem li in UnityEngine.Object.FindObjectsOfType<BibliotecaMod.LibroItem>())
+                if (li.EsDiario && li.Id == id) return li.Hojas;
+            return new BibliotecaMod.Cuaderno(id);   // solo lee los archivos; no guarda nada
+        }
+
+        internal static void AvisarFoto(int logbook, int boceto, int pagina, UnityEngine.Rect r, bool solo)
+        {
+            if (PhotoTaken == null) return;
+            PhotoInfo info = new PhotoInfo { LogbookId = logbook, Sketch = boceto, Page = pagina, ScreenRect = r, AutoSketch = solo, Camera = UnityEngine.Camera.main };
+            foreach (System.Delegate d in PhotoTaken.GetInvocationList())
+            {
+                try { ((System.Action<PhotoInfo>)d)(info); }
+                catch (System.Exception e) { UnityEngine.Debug.LogWarning("Books & Paints: a mod failed in Logbooks.PhotoTaken: " + e); }
+            }
+        }
+
+        internal static void AvisarQuitado(int logbook, int boceto)
+        {
+            if (SketchRemoved == null) return;
+            foreach (System.Delegate d in SketchRemoved.GetInvocationList())
+            {
+                try { ((System.Action<int, int>)d)(logbook, boceto); }
+                catch (System.Exception e) { UnityEngine.Debug.LogWarning("Books & Paints: a mod failed in Logbooks.SketchRemoved: " + e); }
             }
         }
     }

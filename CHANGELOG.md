@@ -1,3 +1,10 @@
+## 1.3.0
+
+- New: give each logbook its own title and leather colour (**Cover** button in the logbook bar), to tell them apart. Thanks to Lateens For All for the idea.
+- New: other mods can follow the sketches and traces players make in their logbooks, read only (see *For modders* in the README). Made for Dixie's Living Waters.
+- Fixed: books and logbooks showed their back cover in the inventory and in crates. Thanks to Lateens For All for the report.
+- Fixed: a mod adding loot to castaway barrels before Books & Paints had started could fail.
+
 ## 1.2.1
 
 - New: other mods can add their own loot to castaway barrels (see *For modders* in the README). The barrel still always gives its book and firewood.

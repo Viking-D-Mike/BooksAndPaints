@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -248,17 +248,24 @@ namespace BibliotecaMod
                     l.Tapa = new RenderTexture(1024, 1024, 0, RenderTextureFormat.ARGB32) { useMipMap = true, autoGenerateMips = false, anisoLevel = 4, wrapMode = TextureWrapMode.Clamp };   // los mipmaps los hacemos al acabar
                     l.Tapa.Create();
                 }
-                Graphics.Blit(d.Cuero.mainTexture, l.Tapa);   // la tapa en blanco tal cual
+                // Logbook con tapa propia (boton Cover): su color de cuero y, si tiene titulo, el titulo en vez de "SHIP'S LOG"
+                bool tapaLogbook = l.EsDiario && !d.CuadernoExportado && l.TapaDiario != null;
+                string tituloPropio = tapaLogbook && l.TapaDiario.Titulo.Trim().Length > 0 ? l.TapaDiario.Titulo.Trim() : null;
+                Texture fondo = tapaLogbook ? BaseTapa(d.Cuero.mainTexture, l.TapaDiario.Color, tituloPropio != null) : d.Cuero.mainTexture;
+                Graphics.Blit(fondo, l.Tapa);   // la tapa en blanco tal cual
                 if (d.CuadernoExportado) { TapaCuaderno(l, d, oro, sombra); continue; }
+                if (tapaLogbook && tituloPropio == null) { l.Tapa.GenerateMips(); l.PonerTapa(); continue; }   // solo el color
 
                 // Medidas: titulo de la tapa (hasta 4 lineas de 300 puntos), autor y lomo (una linea de 400 puntos)
-                string titulo = d.Nombre.ToUpperInvariant();
-                int tam = 58; List<string> lineas;
-                do { lineas = PartirGL(titulo, tam, 300f); tam -= 4; } while ((lineas.Count > 4 || MasAncha(lineas, tam + 4) > 300f) && tam > 18);
+                // En el logbook, el titulo va donde estaba "SHIP'S LOG", encima de la rosa: hasta 2 lineas, y el lomo es mas corto
+                string titulo = (tituloPropio ?? d.Nombre).ToUpperInvariant();
+                int maxLineas = tituloPropio != null ? 2 : 4; float anchoLomo = tituloPropio != null ? 320f : 400f;
+                int tam = tituloPropio != null ? 50 : 58; List<string> lineas;
+                do { lineas = PartirGL(titulo, tam, 300f); tam -= 4; } while ((lineas.Count > maxLineas || MasAncha(lineas, tam + 4) > 300f) && tam > 18);
                 tam += 4;
-                string autor = d.Autor != null ? d.Autor.ToUpperInvariant() : null;
+                string autor = tituloPropio == null && d.Autor != null ? d.Autor.ToUpperInvariant() : null;
                 int tamAutor = 22; while (autor != null && AnchoGL(autor, tamAutor) > 320f && tamAutor > 10) tamAutor--;
-                int tamLomo = 46; while (AnchoGL(titulo, tamLomo) > 400f && tamLomo > 12) tamLomo -= 2;
+                int tamLomo = 46; while (AnchoGL(titulo, tamLomo) > anchoLomo && tamLomo > 12) tamLomo -= 2;
                 // Pedir todas las letras antes de dibujar (si no, la imagen de letras puede cambiar a medias)
                 foreach (string li in lineas) letra.RequestCharactersInTexture(li, tam, FontStyle.Bold);
                 if (autor != null) letra.RequestCharactersInTexture(autor, tamAutor, FontStyle.Bold);

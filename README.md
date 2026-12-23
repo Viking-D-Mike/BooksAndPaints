@@ -43,6 +43,7 @@ A blank book of 100 pages for your own voyages. Hold it, right click to open it 
 - **Sketch a view:** the same as tracing, but the drawing makes itself, in pencil, while you watch. It is a simple image filter that runs on your computer (no AI, no internet). You can retouch it by hand afterwards.
 - **Text around drawings:** the text makes room for what you draw, with a straight edge or following the shape. You can also let it run over the drawing.
 - **Export:** saves your logbook as an **.epub** book, with your handwriting, drawings and sketches, to share it with other players. You will find it in `BepInEx/config/BooksAndPaints/Exported logbooks`. Whoever gets it puts it in their `MyBooks/LogBooks` folder, and it may turn up at sea inside a castaway barrel, with the look of a real logbook (it can be read, not changed). Shared logbooks are not listed in the blank book: they are found at sea. It also opens in any e-book reader. When you press Export, write your captain's name: the logbook will be called *Your name's logbook*, or give it a title of your own. Both are remembered for next time.
+- **Cover:** give each logbook its own title and leather colour (navy blue, brown, black, oxblood, green, tan, grey or purple), so you can tell them apart at a glance: one for your voyages, another for the islands you find... The title is printed in gold on the cover and the spine, instead of *Ship's Log*.
 - **Esc** finishes.
 
 The logbook is bigger than the other books, but it also goes on the bookshelf. Every logbook keeps its own pages with your save. The stains, torn edges and folded corners are only for looks: turn them off in F1 (Logbook > Worn pages).
@@ -104,6 +105,47 @@ internal static class BarrelLoot
 - `RemoveLoot(id)` takes your loot out again. `ApiVersion` goes up if this API ever changes.
 - If your code throws an error, it is written to the log and the barrel gives its book as usual.
 - In your project, reference `BibliotecaMod.dll` from Books & Paints (with *Copy Local* off).
+
+## For modders: following what players draw in their logbooks
+
+Other mods can follow the sketches and traces players make in their logbooks (for example, to reward drawings of the sea life they see). It is **read only**: nothing here changes a logbook. Use Books & Paints as a **soft dependency**, as in the barrels example above.
+
+```csharp
+// In a class of its own, called only when Books & Paints is installed (see the barrels example)
+internal static class LogbookWatch
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Register()
+    {
+        // Right after the player takes the view for a Sketch or a Trace, while the camera is still on it
+        BooksAndPaints.Logbooks.PhotoTaken += photo =>
+        {
+            // photo.LogbookId, photo.Sketch, photo.Page, photo.AutoSketch (Sketch or Trace), photo.Camera
+            // photo.ScreenRect: the frame, in screen pixels with (0,0) at the bottom left (as Camera.ScreenPointToRay uses them)
+            UnityEngine.Ray ray = photo.Camera.ScreenPointToRay(photo.ScreenRect.center);
+        };
+        // When a sketch is deleted
+        BooksAndPaints.Logbooks.SketchRemoved += (logbookId, sketch) => { };
+    }
+
+    // For example, when the player shows the logbook they hold
+    public static void Check(ShipItem held)
+    {
+        int id = BooksAndPaints.Logbooks.GetLogbookId(held);   // -1 if it is not a logbook
+        if (id < 0) return;
+        for (int page = 1; page <= BooksAndPaints.Logbooks.PageCount; page++)
+        {
+            BooksAndPaints.Logbooks.PageInfo info = BooksAndPaints.Logbooks.GetPage(id, page);
+            // info.Text: the typed text of the page; info.Sketches: Number, Box and Finished of each sketch
+        }
+    }
+}
+```
+
+- The logbook id and the sketch numbers stay the same with the save. Taking a new view for the same sketch sends its number again.
+- A sketch is *Finished* when the player pressed Finished (Trace) or the Sketch has drawn itself.
+- `GetPage` also works with logbooks that are not loaded (it reads them from the save folder).
+- If your code throws an error, it is written to the log and the logbook works as usual.
 
 ## Bookshelf
 

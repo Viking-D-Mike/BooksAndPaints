@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.IO;
 using System.Reflection;
 using BepInEx;
@@ -15,7 +15,7 @@ namespace BibliotecaMod
     //   P  = pintar en el caballete que tienes delante (la vista se queda quieta y pintas con el raton).
     //   O  = modo foto: 1) encuadras; 2) O fija la vista y sale el lienzo semitransparente para calcar; 3) O termina.
     //   Cada lienzo guarda su cuadro en la carpeta de partidas: BooksAndPaints/slotN/<numero del lienzo>.png
-    [BepInPlugin(ID, "Books & Paints", "1.2.1")]
+    [BepInPlugin(ID, "Books & Paints", "1.3.0")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string ID = "vikingdmike.booksandpaints";
@@ -171,6 +171,18 @@ namespace BibliotecaMod
         private void Awake()
         {
             Log = Logger;
+#if DEBUG
+            // Prueba de la puerta del logbook (como si fuera el mod de Dixie): apunta en el log lo que recibiria
+            BooksAndPaints.Logbooks.PhotoTaken += f =>
+            {
+                Log.LogInfo("PUERTA LOGBOOK: foto del logbook " + f.LogbookId + ", dibujo " + f.Sketch + ", pagina " + f.Page + ", recuadro " + f.ScreenRect +
+                            ", " + (f.AutoSketch ? "Sketch" : "Trace") + ", camara " + (f.Camera != null ? f.Camera.name + " en " + f.Camera.transform.position : "ninguna"));
+                BooksAndPaints.Logbooks.PageInfo pg = BooksAndPaints.Logbooks.GetPage(f.LogbookId, f.Page);
+                string dib = ""; foreach (BooksAndPaints.Logbooks.SketchInfo si in pg.Sketches) dib += si.Number + (si.Finished ? " (terminado) " : " (a medias) ");
+                Log.LogInfo("PUERTA LOGBOOK: la pagina " + f.Page + " tiene " + pg.Text.Length + " letras de texto y estos dibujos: " + dib);
+            };
+            BooksAndPaints.Logbooks.SketchRemoved += (lb, n) => Log.LogInfo("PUERTA LOGBOOK: borrado el dibujo " + n + " del logbook " + lb);
+#endif
             Instancia = this;
             useGUILayout = false;
             GenerarGrano();
