@@ -1,3 +1,8 @@
+## 1.3.1
+
+- Fixed: if a castaway barrel, its book or its firewood appeared at the same moment as an autosave, the game could stop saving until it was restarted. Thanks to JohnGilb (Zorkinian) for the detailed report and the fix.
+- Fixed: P and O no longer start painting or picture mode while you are playing an instrument from MusicMod.
+
 ## 1.3.0
 
 - New: give each logbook its own title and leather colour (**Cover** button in the logbook bar), to tell them apart. Thanks to Lateens For All for the idea.

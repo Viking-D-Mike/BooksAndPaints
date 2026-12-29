@@ -15,7 +15,7 @@ namespace BibliotecaMod
     //   P  = pintar en el caballete que tienes delante (la vista se queda quieta y pintas con el raton).
     //   O  = modo foto: 1) encuadras; 2) O fija la vista y sale el lienzo semitransparente para calcar; 3) O termina.
     //   Cada lienzo guarda su cuadro en la carpeta de partidas: BooksAndPaints/slotN/<numero del lienzo>.png
-    [BepInPlugin(ID, "Books & Paints", "1.3.0")]
+    [BepInPlugin(ID, "Books & Paints", "1.3.1")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string ID = "vikingdmike.booksandpaints";
@@ -224,7 +224,9 @@ namespace BibliotecaMod
             if (Input.GetKeyDown(KeyCode.F9) && modo == Modo.Nada) StartCoroutine(LibrosDePrueba());
             if (Input.GetKeyDown(KeyCode.F11) && modo == Modo.Nada) StartCoroutine(EstanteriasDePrueba());
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && !ctrl) BarrilDePrueba();   // F7 es de TeleportVDM
+            bool shiftI = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && !ctrl && !shiftI) BarrilDePrueba();   // F7 es de TeleportVDM
+            if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && shiftI) BarrilGuardando();             // prueba del aviso de JohnGilb
             if (Input.GetKeyDown(KeyCode.Insert) && modo == Modo.Nada && ctrl) BotinDePrueba();      // la puerta para otros mods
 #endif
             // Leyendo: + y - cambian el tamano de la letra (sin perder por donde vas)
@@ -247,7 +249,7 @@ namespace BibliotecaMod
                 }
             }
             if (modo != Modo.Nada && (actual == null || actual.held != null || caballeteActual == null || caballeteActual.lienzo != actual)) { Salir(); return; }
-            if (Input.GetKeyDown(KeyCode.P))
+            if (Input.GetKeyDown(KeyCode.P) && (modo != Modo.Nada || !TocandoInstrumento()))
             {
                 if (modo == Modo.Caballete) Salir();
                 else if (modo == Modo.Nada) EntrarCaballete();
@@ -262,7 +264,7 @@ namespace BibliotecaMod
                     if (foto != null) { modo = Modo.Calcar; MouseLook.ToggleMouseLookAndCursor(false); }
                 }
             }
-            if (Input.GetKeyDown(KeyCode.O) && !capturando)
+            if (Input.GetKeyDown(KeyCode.O) && !capturando && (modo != Modo.Nada || !TocandoInstrumento()))
             {
                 if (modo == Modo.Nada) { if (Elegir(6f)) modo = Modo.Encuadrar; }
                 else if (modo == Modo.Encuadrar) StartCoroutine(FijarVista());   // hace la foto y empieza a calcar
@@ -334,12 +336,69 @@ namespace BibliotecaMod
             return item.itemRigidbodyC != null && t.IsChildOf(item.itemRigidbodyC.transform);
         }
 
+        // Hay algun caballete con lienzo cerca y mas o menos delante de ti?
+        // (si no lo estas mirando, no avisamos: P y O tambien las usan otros mods)
+        private static bool HayCaballeteCerca(float lejos)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return false;
+            foreach (CaballeteItem c in CaballeteItem.Todos)
+            {
+                if (c == null || c.lienzo == null || c.held != null || !c.sold) continue;
+                Vector3 hacia = c.lienzo.transform.position - cam.transform.position;
+                if (hacia.magnitude < lejos && Vector3.Angle(cam.transform.forward, hacia) < 35f) return true;
+            }
+            return false;
+        }
+
+        // Estas tocando un instrumento de MusicMod? Entonces P y O son notas, no pintura.
+        // Se mira sin depender de MusicMod: si no esta instalado, simplemente devuelve falso.
+        private static System.Type tipoInstrumento;
+        private static System.Reflection.FieldInfo campoTocando;
+        private static bool buscadoInstrumento;
+        private static bool TocandoInstrumento()
+        {
+            if (!buscadoInstrumento)
+            {
+                buscadoInstrumento = true;
+                foreach (System.Reflection.Assembly a in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    tipoInstrumento = a.GetType("LaudMod.InstrumentoItem");
+                    if (tipoInstrumento != null) break;
+                }
+                if (tipoInstrumento != null)
+                    campoTocando = tipoInstrumento.GetField("tocando", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            }
+            if (tipoInstrumento == null || campoTocando == null) return false;
+            foreach (Object o in Object.FindObjectsOfType(tipoInstrumento))
+            {
+                object v = campoTocando.GetValue(o);
+                if (v is bool && (bool)v) return true;
+            }
+            return false;
+        }
+
+        // Texto con un fondo oscuro detras, para que se lea aunque detras haya algo blanco (como el lienzo)
+        private void Etiqueta(Rect r, string t)
+        {
+            GUI.Box(r, GUIContent.none); GUI.Box(r, GUIContent.none);
+            TextAnchor a = estilo.alignment; estilo.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(r, t, estilo);
+            estilo.alignment = a;
+        }
+
         // Prepara el lienzo del caballete que tienes delante para pintarlo
         private bool Elegir(float lejos)
         {
             tapado = null;
             CaballeteItem c = Buscar(lejos, 60f);
-            if (c == null) { if (tapado != null) Logger.LogDebug("CABALLETE: hay uno cerca pero no se ve, lo tapa " + tapado); Aviso("Get close to an easel with a canvas on it"); return false; }
+            if (c == null)
+            {
+                if (tapado != null) Logger.LogDebug("CABALLETE: hay uno cerca pero no se ve, lo tapa " + tapado);
+                // Solo avisamos si hay un caballete con lienzo cerca: si no, P y O no hacen nada (otros mods usan esas teclas)
+                if (HayCaballeteCerca(8f)) Aviso("Get close to an easel with a canvas on it");
+                return false;
+            }
             if (!c.lienzo.Preparar()) { Aviso("This canvas cannot be painted (see the log)"); return false; }
             caballeteActual = c; actual = c.lienzo;
             tex = actual.tex; px = actual.px;
@@ -737,14 +796,14 @@ namespace BibliotecaMod
                     Leyendo.EsDiario ? "Enter: write and draw     Wheel: turn page     Shift + wheel: closer / further" :
                     "Wheel: turn page     Shift + wheel: closer / further     + / - : text size", estilo);
             if (aviso != null && Time.time < avisoHasta)
-                GUI.Label(new Rect(Screen.width / 2f - 260f * e, Screen.height * 0.56f, 520f * e, 26f * e), aviso, estilo);
+                Etiqueta(new Rect(Screen.width / 2f - 260f * e, Screen.height * 0.56f, 520f * e, 26f * e), aviso);
             if (modo == Modo.Nada)
             {
                 if (cercaCaballete)
                 {
-                    GUI.Label(new Rect(Screen.width / 2f - 300f * e, Screen.height * 0.62f, 600f * e, 26f * e),
+                    Etiqueta(new Rect(Screen.width / 2f - 380f * e, Screen.height * 0.62f, 760f * e, 26f * e),
                         cercaConFoto ? "P  paint without picture     O  take a new picture     Enter  keep tracing the saved picture"
-                                     : "P  paint on the easel     O  picture mode (trace a view)", estilo);
+                                     : "P  paint on the easel     O  picture mode (trace a view)");
                 }
                 return;
             }

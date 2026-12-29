@@ -209,7 +209,10 @@ namespace BibliotecaMod
             si.sold = true;
             SaveablePrefab sp = g.GetComponent<SaveablePrefab>();
             MethodInfo registrar = AccessTools.Method(typeof(SaveablePrefab), "RegisterToSave");
-            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) registrar.Invoke(sp, null);
+            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) { sp.Start(); registrar.Invoke(sp, null); }   // Start antes de apuntarlo: si el juego guarda en este mismo instante, el objeto ya esta preparado (aviso de JohnGilb)
+#if DEBUG
+            if (GuardarAlApuntar > 0 && SaveLoadManager.instance != null) { GuardarAlApuntar--; Log.LogInfo("PRUEBA GUARDADO: guardo en el mismo instante en que se apunta " + g.name); SaveLoadManager.instance.SaveGame(true); }
+#endif
             for (int i = 0; i < 30 && si.itemRigidbodyC == null; i++) yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
             listo(si);
@@ -291,6 +294,9 @@ namespace BibliotecaMod
 #if DEBUG
         // Insert: un barril delante de ti
         public static void BarrilDePrueba() { if (BarrilesMar.Instancia != null) BarrilesMar.Instancia.Intentar(true); }
+        // Solo pruebas (Shift + Insert): guarda la partida en el mismo instante en que se apunta el barril, y otra vez al romperlo
+        public static int GuardarAlApuntar;
+        public static void BarrilGuardando() { GuardarAlApuntar = 2; BarrilDePrueba(); }
         // Ctrl+Insert: hace como si otro mod hubiese apuntado su botin (probabilidad 0.75: sale 3 de cada 4 veces); otra vez lo quita
         private static bool botinPrueba;
         public static void BotinDePrueba()
@@ -380,7 +386,10 @@ namespace BibliotecaMod
             b.amount = 1f;   // lleva libro
             SaveablePrefab sp = g.GetComponent<SaveablePrefab>();
             MethodInfo registrar = AccessTools.Method(typeof(SaveablePrefab), "RegisterToSave");
-            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) registrar.Invoke(sp, null);
+            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) { sp.Start(); registrar.Invoke(sp, null); }   // Start antes de apuntarlo: si el juego guarda en este mismo instante, el objeto ya esta preparado (aviso de JohnGilb)
+#if DEBUG
+            if (Plugin.GuardarAlApuntar > 0 && SaveLoadManager.instance != null) { Plugin.GuardarAlApuntar--; Plugin.Log.LogInfo("PRUEBA GUARDADO: guardo en el mismo instante en que se apunta " + g.name); SaveLoadManager.instance.SaveGame(true); }
+#endif
             for (int i = 0; i < 30 && b.itemRigidbodyC == null; i++) yield return new WaitForFixedUpdate();
             flotando.Add(b);
             new GameObject("BooksAndPaints brillo del barril").AddComponent<BrilloBarril>().barril = b;

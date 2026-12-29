@@ -354,7 +354,7 @@ namespace BibliotecaMod
             si.sold = true;
             SaveablePrefab sp = g.GetComponent<SaveablePrefab>();
             MethodInfo registrar = AccessTools.Method(typeof(SaveablePrefab), "RegisterToSave");
-            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) registrar.Invoke(sp, null);
+            if (sp != null && registrar != null && registrar.GetParameters().Length == 0) { sp.Start(); registrar.Invoke(sp, null); }   // Start antes de apuntarlo: si el juego guarda en este mismo instante, el objeto ya esta preparado (aviso de JohnGilb)
             for (int i = 0; i < 30 && si.itemRigidbodyC == null; i++) yield return new WaitForFixedUpdate();
         }
 
